@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/growgar.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F6F8FB" />
+    <meta
+      name="description"
+      content="Growgar — practical online and live classes for people who build things. Learn the work, not just the theory."
+    />
+    <title>Growgar — Learn the work, not just the theory</title>
+    <script>
+      try {
+        var savedTheme = localStorage.getItem("growgar.theme");
+        var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (error) {
+        /* Ignore storage restrictions. */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

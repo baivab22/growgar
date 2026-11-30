@@ -1,0 +1,35 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "license": "MIT",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "server": "nodemon server.js",
+    "start": "node server.js",
+    "test": "NODE_ENV=test node --test --test-concurrency=1 tests/*.test.js",
+    "bootstrap:admin": "node scripts/bootstrapAdmin.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "seed:it": "node scripts/seedItCourses.js"
+  },
+  "keywords": [],
+  "author": "amzilox",
+  "description": "Growgar LMS API",
+  "dependencies": {
+    "cloudinary": "^2.7.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.1.0",
+    "mongoose": "^8.18.3",
+    "multer": "^2.0.2",
+    "nodemon": "^3.1.10",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
+    "validator": "^13.15.15"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4"
+  }
+}
