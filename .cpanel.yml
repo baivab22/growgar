@@ -1,0 +1,7 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home2/merounic/backend.growgar.com
+    - mkdir -p $DEPLOYPATH/tmp
+    - /bin/cp -R server/. $DEPLOYPATH/
+    - cd $DEPLOYPATH && /home2/merounic/nodevenv/backend.growgar.com/20/bin/npm ci --omit=dev && touch $DEPLOYPATH/tmp/restart.txt
