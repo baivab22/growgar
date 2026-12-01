@@ -35,6 +35,16 @@ const notificationTarget = (notification) => {
   return null;
 };
 
+const safeHttpUrl = (value) => {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
 function NotificationsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -189,6 +199,16 @@ function NotificationsPage() {
                       >
                         Open <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
+                    )}
+                    {safeHttpUrl(notification.data?.joinUrl) && (
+                      <a
+                        href={safeHttpUrl(notification.data.joinUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink underline underline-offset-4"
+                      >
+                        Join class <ArrowRight className="h-3.5 w-3.5" />
+                      </a>
                     )}
                     {!notification.read && (
                       <button

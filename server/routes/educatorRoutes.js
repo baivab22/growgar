@@ -21,6 +21,7 @@ import {
   addLiveSession,
   createGoogleMeetHandler,
   createZoomMeetingHandler,
+  startLiveSession,
   deleteLiveSession,
   updateLiveSession,
 } from "../controllers/sessionController.js";
@@ -57,6 +58,11 @@ educatorRouter.post(
 
 // Live class sessions for a course.
 educatorRouter.post("/courses/:id/sessions", protectEducator, addLiveSession);
+educatorRouter.post(
+  "/courses/:id/sessions/:sessionId/start",
+  protectEducator,
+  startLiveSession
+);
 educatorRouter.put(
   "/courses/:id/sessions/:sessionId",
   protectEducator,

@@ -70,9 +70,15 @@ function AddCourse() {
   const { backendUrl, currency } = useAppConfig();
   const { refetchCourses } = useCourses();
 
+  // The pass mark is deliberately blank until the instructor enters it. It is
+  // a required authoring decision, not a hidden default.
   const [formState, dispatch] = useReducer(
     courseFormReducer,
-    initialCourseFormState
+    initialCourseFormState,
+    (state) => ({
+      ...state,
+      quizSettings: { ...state.quizSettings, passScore: "" },
+    })
   );
 
   const [chapterModal, setChapterModal] = useState({ open: false, chapterId: null });
@@ -164,6 +170,9 @@ function AddCourse() {
 
   const saveLessonQuiz = (quiz, settings) => {
     if (!quizLecture) return;
+    // The pass mark is course-wide; never store a per-lesson override.
+    const lessonSettings = normalizeQuizSettings(settings);
+    delete lessonSettings.passScore;
     dispatch({
       type: COURSE_ACTIONS.UPDATE_LECTURE,
       payload: {
@@ -171,7 +180,7 @@ function AddCourse() {
         lecture: {
           ...quizLecture,
           quiz,
-          quizSettings: normalizeQuizSettings(settings),
+          quizSettings: lessonSettings,
         },
       },
     });
@@ -180,6 +189,12 @@ function AddCourse() {
   };
 
   const askConfirm = (title, message, action) => setConfirm({ title, message, action });
+
+  const updateQuizSetting = (field, value) =>
+    dispatch({
+      type: COURSE_ACTIONS.SET_QUIZ_SETTINGS,
+      payload: { ...formState.quizSettings, [field]: value },
+    });
 
   const updatePrice = (value) => {
     dispatch({ type: COURSE_ACTIONS.SET_COURSE_PRICE, payload: value });
@@ -268,6 +283,16 @@ function AddCourse() {
     if (!Number.isFinite(price) || price < 0) return "Enter a valid course price";
     if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
       return "Discount must be between 0 and 100 percent";
+    }
+    const passScore = Number(formState.quizSettings.passScore);
+    if (
+      formState.quizSettings.passScore === "" ||
+      formState.quizSettings.passScore === null ||
+      !Number.isInteger(passScore) ||
+      passScore < 1 ||
+      passScore > 100
+    ) {
+      return "Specify a course pass mark between 1 and 100 percent";
     }
     if (formState.previewVideoUrl.trim() && !getPreviewVideo(formState.previewVideoUrl)) {
       return "Enter a valid preview video URL (YouTube or a direct video link)";
@@ -939,19 +964,44 @@ function AddCourse() {
               <div>
                 <h2 className="ui-section-title">Lesson quizzes</h2>
                 <p className="ui-subtitle">
-                  Every lesson needs its own quiz. Learners pass at{" "}
-                  {formState.quizSettings.passScore}% to unlock the next lesson;
-                  the certificate opens after the final quiz.
+                  Every lesson needs its own quiz. Learners pass at the course
+                  pass mark you set below; the certificate opens only after the
+                  course is marked complete.
                 </p>
               </div>
               <span className="ui-badge bg-lime text-ink">
                 {lessonsWithQuiz} / {lessonCount} ready
               </span>
             </div>
-            <p className="mt-4 border border-ink/20 bg-canvas p-4 text-sm leading-relaxed text-slate-600">
-              Use <strong className="text-ink">Add quiz</strong> on each lesson in
-              the syllabus above. A lesson without a quiz cannot be published.
-            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,220px)_1fr]">
+              <div>
+                <label htmlFor="new-course-pass-score" className="ui-label">
+                  Course pass mark (%) *
+                </label>
+                <input
+                  id="new-course-pass-score"
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  required
+                  value={formState.quizSettings.passScore}
+                  onChange={(event) =>
+                    updateQuizSetting("passScore", event.target.value)
+                  }
+                  className="ui-input"
+                  placeholder="e.g. 70"
+                />
+                <p className="mono mt-1 text-[11px] uppercase tracking-[0.08em] text-slate-500">
+                  Applies to every lesson quiz
+                </p>
+              </div>
+              <p className="border border-ink/20 bg-canvas p-4 text-sm leading-relaxed text-slate-600">
+                Use <strong className="text-ink">Add quiz</strong> on each lesson in
+                the syllabus above. A lesson without a quiz cannot be published,
+                and learners pass each lesson at the pass mark set here.
+              </p>
+            </div>
           </section>
         </div>
 
@@ -1192,6 +1242,7 @@ function AddCourse() {
         lessonTitle={quizLecture?.lectureTitle}
         questions={quizLecture?.quiz || []}
         quizSettings={quizLecture?.quizSettings || formState.quizSettings}
+        coursePassScore={formState.quizSettings.passScore}
         onClose={() =>
           setQuizModal({ open: false, chapterId: null, lectureId: null })
         }

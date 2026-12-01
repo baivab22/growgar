@@ -25,6 +25,8 @@ import {
 } from "../utils/courseCategories.js";
 import { normalizeCourseMetadata } from "../utils/courseMetadata.js";
 import {
+  MAX_PASS_SCORE,
+  MIN_PASS_SCORE,
   normalizeQuizQuestions,
   normalizeQuizSettings,
 } from "../utils/quizGrading.js";
@@ -72,6 +74,29 @@ const requireLessonQuizzes = (res, course) => {
     message: "Every lesson needs at least one quiz question before publishing.",
   });
   return true;
+};
+
+// Every new course must carry the instructor's chosen pass mark. Do not
+// silently fall back to the legacy 70% default here: that would hide a
+// missing authoring step and make grading rules unclear to learners.
+const requireCoursePassMark = (res, quizSettings) => {
+  const raw = quizSettings?.passScore;
+  const passScore = Number(raw);
+  if (
+    raw === undefined ||
+    raw === null ||
+    raw === "" ||
+    !Number.isInteger(passScore) ||
+    passScore < MIN_PASS_SCORE ||
+    passScore > MAX_PASS_SCORE
+  ) {
+    res.status(400).json({
+      success: false,
+      message: `Specify a course pass mark between ${MIN_PASS_SCORE} and ${MAX_PASS_SCORE} percent.`,
+    });
+    return true;
+  }
+  return false;
 };
 
 // A course has one delivery category. `courseMode` is kept derived so older
@@ -345,6 +370,8 @@ export const addCourse = async (req, res) => {
       });
     }
 
+    if (requireCoursePassMark(res, parsedCourseData.quizSettings)) return;
+
     const prices = normalizePriceFields(parsedCourseData);
     const metadata = normalizeCourseMetadata({
       ...parsedCourseData,
@@ -453,6 +480,7 @@ export const updateCourse = async (req, res) => {
     course.courseDescription = courseDescription;
     course.quiz = normalizedQuiz.questions;
     if (payload.quizSettings !== undefined) {
+      if (requireCoursePassMark(res, payload.quizSettings)) return;
       course.quizSettings = normalizeQuizSettings(payload.quizSettings);
     }
     if (payload.coursePrice !== undefined || payload.discount !== undefined) {
@@ -776,7 +804,9 @@ export const updateCoursePublish = async (req, res) => {
     return res.status(200).json({
       status: "success",
       success: true,
-      message: course.isPublished ? "Course published" : "Course unpublished",
+      message: course.isPublished
+          ? "Course published"
+          : "Course unpublished",
       data: { course },
     });
   } catch (error) {

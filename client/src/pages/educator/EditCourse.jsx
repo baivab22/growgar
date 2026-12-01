@@ -250,8 +250,12 @@ function EditCourse() {
       return;
     }
     const passScore = Number(details.quizSettings.passScore);
-    if (!Number.isFinite(passScore) || passScore < 0 || passScore > 100) {
-      toast.error("Passing score must be between 0 and 100 percent");
+    if (
+      !Number.isInteger(passScore) ||
+      passScore < 1 ||
+      passScore > 100
+    ) {
+      toast.error("Passing score must be between 1 and 100 percent");
       return;
     }
     const settings = serializeQuizSettings(details.quizSettings);
@@ -343,6 +347,17 @@ function EditCourse() {
     if (!result) throw new Error("Could not save the live session");
     return result;
   };
+
+  const startLiveSession = (session) =>
+    runAction(
+      `start-session-${session.sessionId}`,
+      () =>
+        request(
+          `/api/educator/courses/${id}/sessions/${session.sessionId}/start`,
+          { method: "POST" }
+        ),
+      "Session started"
+    );
 
   const deleteLiveSession = (session) =>
     runAction(
@@ -502,6 +517,9 @@ function EditCourse() {
   const handleSaveLessonQuiz = async (quiz, settings) => {
     if (!quizLecture) return;
     const { lectureId, ...lecturePayload } = quizLecture;
+    // The course owns the pass mark; do not store a lesson-level override.
+    const lessonSettings = serializeQuizSettings(settings);
+    delete lessonSettings.passScore;
     const data = await runAction(
       "save-lesson-quiz",
       () =>
@@ -513,7 +531,7 @@ function EditCourse() {
             body: JSON.stringify({
               ...lecturePayload,
               quiz,
-              quizSettings: serializeQuizSettings(settings),
+              quizSettings: lessonSettings,
             }),
           }
         ),
@@ -1017,7 +1035,8 @@ function EditCourse() {
                   Quiz settings
                 </h3>
                 <p className="ui-subtitle">
-                  Apply to every lesson quiz unless that lesson overrides them.
+                  The pass mark applies to every lesson quiz. Other rules are
+                  defaults that a lesson may override.
                 </p>
               </div>
 
@@ -1029,8 +1048,9 @@ function EditCourse() {
                   <input
                     id="course-pass-score"
                     type="number"
-                    min="0"
+                    min="1"
                     max="100"
+                    step="1"
                     value={details.quizSettings.passScore}
                     onChange={(event) => updateQuizSetting("passScore", event.target.value)}
                     className="ui-input"
@@ -1499,6 +1519,16 @@ function EditCourse() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
+                      {session.provider === "google_meet" && session.joinUrl && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyAction) || Boolean(session.startedAt)}
+                          onClick={() => startLiveSession(session)}
+                          className="ui-btn ui-btn-soft px-3 py-1.5 text-xs disabled:opacity-50"
+                        >
+                          {session.startedAt ? "Started" : "Start & notify"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setSessionModal({ open: true, session })}
@@ -1598,6 +1628,7 @@ function EditCourse() {
         lessonTitle={quizLecture?.lectureTitle}
         questions={quizLecture?.quiz || []}
         quizSettings={quizLecture?.quizSettings || details.quizSettings}
+        coursePassScore={details.quizSettings.passScore}
         onClose={() =>
           setQuizModal({ open: false, chapterId: null, lectureId: null })
         }

@@ -13,6 +13,7 @@ const notificationSchema = new mongoose.Schema(
         "quiz-result",
         "course-completion",
         "course-update",
+        "live-session",
         "system",
       ],
       default: "system",

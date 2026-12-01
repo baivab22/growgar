@@ -68,6 +68,7 @@ const createCourse = async (
     coursePrice: price,
     discount,
     classMode: extra.classMode || "recorded",
+    quizSettings: extra.quizSettings || { passScore: 70 },
     courseContent: [
       {
         chapterId: "chapter-1",
@@ -187,6 +188,48 @@ describe("Growgar LMS API", () => {
     assert.ok(paidCourseId);
   });
 
+  it("requires the instructor to set a course pass mark when creating a course", async () => {
+    const courseData = {
+      courseTitle: "No Pass Mark Course",
+      courseDescription: "<p>A test course.</p>",
+      coursePrice: 0,
+      classMode: "recorded",
+      courseContent: [
+        {
+          chapterId: "chapter-1",
+          chapterOrder: 1,
+          chapterTitle: "Chapter 1",
+          chapterContent: [makeLecture("no-pass-1", "No pass mark lesson")],
+        },
+      ],
+      liveSessions: [],
+    };
+
+    const missing = await request
+      .post("/api/educator/add-course")
+      .set(auth(educatorToken))
+      .field("courseData", JSON.stringify(courseData))
+      .attach("image", pngBuffer, {
+        filename: "thumbnail.png",
+        contentType: "image/png",
+      });
+    assert.equal(missing.status, 400);
+    assert.match(missing.body.message, /pass mark/i);
+
+    const passMarkCourseId = await createCourse(
+      educatorToken,
+      "Pass Mark Course",
+      0,
+      0,
+      { quizSettings: { passScore: 85 } }
+    );
+    const detail = await request
+      .get(`/api/educator/courses/${passMarkCourseId}`)
+      .set(auth(educatorToken));
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.course.quizSettings.passScore, 85);
+  });
+
   it("categorizes courses as online or offline and lets admins manage any course", async () => {
     const offlineCourseId = await createCourse(
       educatorToken,
@@ -271,6 +314,48 @@ describe("Growgar LMS API", () => {
       enrolled.body.data.enrolledCourses.map((course) => String(course._id)),
       [freeCourseId]
     );
+  });
+
+  it("notifies enrolled learners when an online class is scheduled", async () => {
+    const joinUrl = "https://meet.google.com/abc-defg-hij";
+    const scheduled = await request
+      .post(`/api/educator/courses/${freeCourseId}/sessions`)
+      .set(auth(educatorToken))
+      .send({
+        title: "Live kickoff",
+        startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 30,
+        provider: "google_meet",
+        joinUrl,
+      });
+    assert.equal(scheduled.status, 201, JSON.stringify(scheduled.body));
+    assert.equal(scheduled.body.data.notifiedLearners, undefined);
+
+    const startPath = `/api/educator/courses/${freeCourseId}/sessions/${scheduled.body.data.course.liveSessions[0].sessionId}/start`;
+    const started = await request
+      .post(startPath)
+      .set(auth(educatorToken));
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.data.notifiedLearners, 1);
+
+    const duplicateStart = await request
+      .post(startPath)
+      .set(auth(educatorToken));
+    assert.equal(duplicateStart.status, 200);
+    assert.equal(duplicateStart.body.data.notifiedLearners, 0);
+
+    const notifications = await request
+      .get("/api/user/notifications")
+      .set(auth(studentToken));
+    assert.equal(notifications.status, 200);
+    const sessionNotification = notifications.body.data.notifications.find(
+      (item) =>
+        item.type === "live-session" &&
+        item.data?.courseId === String(freeCourseId)
+    );
+    assert.ok(sessionNotification, JSON.stringify(notifications.body));
+    assert.equal(sessionNotification.data.joinUrl, joinUrl);
+    assert.match(sessionNotification.message, /meet\.google\.com/);
   });
 
   it("keeps enrollment and payments out of staff accounts", async () => {

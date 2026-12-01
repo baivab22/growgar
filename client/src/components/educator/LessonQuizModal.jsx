@@ -33,6 +33,7 @@ function LessonQuizModal({
   lessonTitle,
   questions = [],
   quizSettings,
+  coursePassScore,
   onClose,
   onSave,
   saving = false,
@@ -110,7 +111,7 @@ function LessonQuizModal({
     await onSave(serializeQuizQuestions(draft), serializedSettings);
   };
 
-  const passScore = Number(settings.passScore) || 0;
+  const passScore = Number(coursePassScore) || 0;
 
   return (
     <div
@@ -135,7 +136,8 @@ function LessonQuizModal({
               {lessonTitle || "Untitled lesson"}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Learners need {passScore}% to pass this quiz and unlock the next lesson.
+              Learners need {passScore}% to pass this quiz and unlock the next
+              lesson. This pass mark is set for the whole course.
             </p>
           </div>
           <button
@@ -169,25 +171,12 @@ function LessonQuizModal({
                 Quiz rules
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                These values apply to this lesson. Leave the defaults to follow the course rules.
+                These values apply to this lesson. The pass mark is set once for
+                the course and cannot be overridden here.
               </p>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="quiz-pass-score" className="ui-label">
-                  Passing score (%)
-                </label>
-                <input
-                  id="quiz-pass-score"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={settings.passScore}
-                  onChange={(event) => updateSetting("passScore", event.target.value)}
-                  className="ui-input"
-                />
-              </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="quiz-time-limit" className="ui-label">
                   Time limit (minutes)

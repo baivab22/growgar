@@ -2,6 +2,11 @@
 // Legacy quizzes used { correctIndex } with string options. New quizzes also
 // support multiple-select and true/false via { type, correctIndices }.
 
+// A pass mark is always an instructor choice. Legacy rows that never stored
+// one still grade at 70%, but new courses must submit an explicit value.
+export const MIN_PASS_SCORE = 1;
+export const MAX_PASS_SCORE = 100;
+
 const DEFAULT_SETTINGS = {
   timeLimitMinutes: 0,
   passScore: 70,
@@ -21,7 +26,10 @@ export const normalizeQuizSettings = (value = {}) => {
   };
   return {
     timeLimitMinutes: Math.max(0, numberOr("timeLimitMinutes", DEFAULT_SETTINGS.timeLimitMinutes)),
-    passScore: Math.min(100, Math.max(0, numberOr("passScore", DEFAULT_SETTINGS.passScore))),
+    passScore: Math.min(
+      MAX_PASS_SCORE,
+      Math.max(MIN_PASS_SCORE, numberOr("passScore", DEFAULT_SETTINGS.passScore))
+    ),
     maxAttempts: Math.max(0, numberOr("maxAttempts", DEFAULT_SETTINGS.maxAttempts)),
     availableFrom: source.availableFrom || null,
     availableUntil: source.availableUntil || null,
@@ -35,12 +43,25 @@ export const normalizeQuizSettings = (value = {}) => {
   };
 };
 
+// Lesson settings can tune timing and feedback, but the pass mark belongs to
+// the course. Instructors set it once while creating the course, so a lesson
+// can never quietly change which score counts as a pass.
 export const effectiveQuizSettings = (course, lecture) => {
-  const courseSettings = course?.quizSettings ? course.quizSettings.toObject?.() || course.quizSettings : {};
-  const lessonSettings = lecture?.quizSettings
+  const courseSettings = normalizeQuizSettings(
+    course?.quizSettings
+      ? course.quizSettings.toObject?.() || course.quizSettings
+      : {}
+  );
+  const rawLessonSettings = lecture?.quizSettings
     ? lecture.quizSettings.toObject?.() || lecture.quizSettings
     : null;
-  return normalizeQuizSettings(lessonSettings && Object.keys(lessonSettings).length ? lessonSettings : courseSettings);
+  if (!rawLessonSettings || !Object.keys(rawLessonSettings).length) {
+    return courseSettings;
+  }
+  return {
+    ...normalizeQuizSettings(rawLessonSettings),
+    passScore: courseSettings.passScore,
+  };
 };
 
 export const normalizeQuizQuestions = (rawQuestions = []) =>

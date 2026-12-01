@@ -56,6 +56,7 @@ const createCourse = async (token, title, lectures, extra = {}) => {
     coursePrice: 0,
     discount: 0,
     classMode: "recorded",
+    quizSettings: { passScore: 70 },
     courseContent: [
       {
         chapterId: "chapter-1",

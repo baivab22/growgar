@@ -58,7 +58,7 @@ export const COURSE_ACTIONS = {
 
 export const DEFAULT_QUIZ_SETTINGS = Object.freeze({
   timeLimitMinutes: 0,
-  passScore: 70,
+  passScore: "",
   maxAttempts: 0,
   availableFrom: null,
   availableUntil: null,

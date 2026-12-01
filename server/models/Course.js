@@ -94,6 +94,7 @@ const liveSessionSchema = new mongoose.Schema(
     passcode: { type: String, default: "" },
     venue: { type: String, default: "" },
     sessionOrder: { type: Number, required: true },
+    startedAt: { type: Date, default: null },
   },
   { _id: false }
 );

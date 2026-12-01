@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import Course from "../models/Course.js";
+import User from "../models/User.js";
 import { ensureDb } from "../configs/mongodb.js";
+import { notifyMany } from "../utils/notifications.js";
 import {
   createZoomMeeting,
   isZoomConfigured,
@@ -21,6 +23,16 @@ const newId = () => crypto.randomBytes(8).toString("hex");
 const MEETING_PROVIDERS = ["zoom", "google_meet", "offline", "manual"];
 
 const cleanText = (value) => String(value ?? "").trim();
+
+const SAFE_URL_PROTOCOLS = ["http:", "https:"];
+const isSafeUrl = (value) => {
+  if (!value) return true;
+  try {
+    return SAFE_URL_PROTOCOLS.includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Hide meeting credentials from payloads.
@@ -49,6 +61,7 @@ export const sanitizeLiveSessions = (sessions = [], access = "public") => {
       provider: session.provider || "manual",
       venue: session.venue || "",
       sessionOrder: session.sessionOrder || 1,
+      startedAt: session.startedAt || null,
       hasJoinLink: Boolean(session.joinUrl),
     };
     if (mode !== "learner" && mode !== "host") return safe;
@@ -94,6 +107,14 @@ export const normalizeLiveSessions = (sessions) => {
       ? requestedProvider
       : "manual";
     const hasMeeting = provider === "zoom" || provider === "google_meet";
+    const joinUrl = provider === "offline" ? "" : cleanText(session?.joinUrl);
+    const hostUrl = hasMeeting ? cleanText(session?.hostUrl) : "";
+    if (!isSafeUrl(joinUrl) || !isSafeUrl(hostUrl)) {
+      return {
+        valid: false,
+        message: `Session ${index + 1} has an invalid meeting link. Use an http(s) URL.`,
+      };
+    }
     normalized.push({
       sessionId: cleanText(session?.sessionId) || newId(),
       title,
@@ -104,8 +125,8 @@ export const normalizeLiveSessions = (sessions) => {
       description: cleanText(session?.description),
       provider,
       meetingId: hasMeeting ? cleanText(session?.meetingId) : "",
-      joinUrl: provider === "offline" ? "" : cleanText(session?.joinUrl),
-      hostUrl: hasMeeting ? cleanText(session?.hostUrl) : "",
+      joinUrl,
+      hostUrl,
       passcode: hasMeeting ? cleanText(session?.passcode) : "",
       venue: cleanText(session?.venue),
       sessionOrder: Number(session?.sessionOrder) || index + 1,
@@ -138,13 +159,55 @@ const loadManageableCourse = async (req, res) => {
   return course;
 };
 
-const respondCourse = (res, course, message, status = 200) =>
+const respondCourse = (res, course, message, status = 200, extra = {}) =>
   res.status(status).json({
     status: "success",
     success: true,
     message,
-    data: { course },
+    data: { course, ...extra },
   });
+
+// When an instructor starts an online class, enrolled learners need the
+// meeting link in their notification inbox, not only on the course page.
+// Notification errors are swallowed by notifyMany so scheduling still works.
+export const notifyGoogleMeetSession = async (course, session) => {
+  if (!session || session.provider !== "google_meet" || !session.joinUrl) {
+    return 0;
+  }
+  try {
+    const recipients = [
+      ...new Set([
+        ...(course.enrolledStudents || []).map(String),
+        ...(
+          await User.find({ enrolledCourses: String(course._id) }).select("_id")
+        ).map((user) => String(user._id)),
+      ]),
+    ];
+    if (!recipients.length) return 0;
+
+    const startsAt = new Date(session.startsAt).toLocaleString("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    await notifyMany(recipients, {
+      type: "live-session",
+      title: "Live class scheduled",
+      message: `${course.courseTitle}: ${session.title} on ${startsAt}. Join on Google Meet: ${session.joinUrl}`,
+      data: {
+        courseId: String(course._id),
+        sessionId: String(session.sessionId),
+        provider: "google_meet",
+        joinUrl: String(session.joinUrl),
+        startsAt: session.startsAt,
+        title: String(session.title),
+      },
+    });
+    return recipients.length;
+  } catch (error) {
+    console.error("Live session notification error:", error?.message || error);
+    return 0;
+  }
+};
 
 export const createZoomMeetingHandler = async (req, res) => {
   try {
@@ -221,6 +284,7 @@ export const addLiveSession = async (req, res) => {
     if (category !== "offline") course.classMode = "online";
     course.courseMode = courseModeForCategory(category);
     await course.save();
+
     return respondCourse(res, course, "Live session added", 201);
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -248,6 +312,7 @@ export const updateLiveSession = async (req, res) => {
     if (!result.valid) {
       return res.status(400).json({ success: false, message: result.message });
     }
+    result.sessions[0].startedAt = existing.startedAt || null;
 
     course.liveSessions = normalizeLiveSessions([
       ...(course.liveSessions || []).filter(
@@ -256,7 +321,45 @@ export const updateLiveSession = async (req, res) => {
       result.sessions[0],
     ]).sessions;
     await course.save();
+
     return respondCourse(res, course, "Live session updated");
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const startLiveSession = async (req, res) => {
+  try {
+    if (!ensureDb(res)) return;
+    const course = await loadManageableCourse(req, res);
+    if (!course) return;
+
+    const session = (course.liveSessions || []).find(
+      (item) => String(item.sessionId) === String(req.params.sessionId)
+    );
+    if (!session) {
+      return res.status(404).json({ success: false, message: "Live session not found" });
+    }
+    if (session.provider !== "google_meet" || !session.joinUrl) {
+      return res.status(400).json({
+        success: false,
+        message: "Add a Google Meet link before starting this session.",
+      });
+    }
+    if (session.startedAt) {
+      return respondCourse(res, course, "Session already started", 200, { notifiedLearners: 0 });
+    }
+
+    session.startedAt = new Date();
+    await course.save();
+    const notifiedLearners = await notifyGoogleMeetSession(course, session);
+    return respondCourse(
+      res,
+      course,
+      `Session started and notification sent to ${notifiedLearners} learner(s)`,
+      200,
+      { notifiedLearners }
+    );
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
