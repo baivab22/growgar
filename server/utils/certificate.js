@@ -4,7 +4,11 @@ import Course from "../models/Course.js";
 import CourseProgress from "../models/CourseProgress.js";
 import User from "../models/User.js";
 import { AUTH_SECRET } from "../configs/secrets.js";
-import { orderedLectures, syncLessonProgress } from "./courseFlow.js";
+import {
+  completionReadiness,
+  orderedLectures,
+  syncLessonProgress,
+} from "./courseFlow.js";
 import { notifyUser } from "./notifications.js";
 
 export const COMPLETION_THRESHOLD = 70;
@@ -131,9 +135,10 @@ const createCertificateRecord = async (data, attempts = 10) => {
   throw new Error("Could not allocate a unique certificate ID. Please try again.");
 };
 
-// A certificate is earned only after every lesson quiz has been passed. The
-// per-lesson records are the source of truth; legacy fields stay in sync for
-// reports and older screens. Safe to call after every progress/quiz update.
+// A certificate is earned only after the learner explicitly completes the
+// course and every lesson has been watched and its quiz passed. The per-lesson
+// records are the source of truth; legacy fields stay in sync for reports and
+// older screens. Safe to call after every progress/quiz/completion update.
 export const maybeIssueCertificate = async (userId, courseId) => {
   const progress = await CourseProgress.findOne({ userId, courseId });
   if (!progress) return null;
@@ -150,13 +155,11 @@ export const maybeIssueCertificate = async (userId, courseId) => {
     course,
     progress.lectureCompleted
   );
+  const readiness = completionReadiness(progress, course);
   progress.progressPercent = progressPercent;
+  progress.eligibleForCompletion = readiness.eligible;
 
-  // A certificate needs a real quiz for every lesson. Legacy courses with a
-  // course-level quiz or quizless lessons must never reach this branch.
-  const allLessonsHaveQuizzes =
-    lectures.length > 0 && lectures.every((lesson) => lesson.hasQuiz);
-  if (!progress.certificateId && progress.quizPassed && allLessonsHaveQuizzes) {
+  if (!progress.certificateId && progress.completed && readiness.eligible) {
     const user = await User.findById(userId).select("name");
     if (user) {
       const instructor = await User.findById(course.educator).select("name");

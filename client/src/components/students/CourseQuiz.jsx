@@ -422,7 +422,7 @@ function CourseQuiz({
             </span>
           ) : (
             <span className="inline-flex items-center gap-2 border border-ink bg-lime px-3 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
-              <Check className="h-3.5 w-3.5" /> Course complete
+              <Check className="h-3.5 w-3.5" /> Final lesson passed
             </span>
           )}
           {certificateId && (

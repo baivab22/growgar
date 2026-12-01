@@ -12,6 +12,7 @@ import { uploadProfileImage } from "../configs/multer.js";
 import { hashPassword, verifyPassword } from "./authController.js";
 import { sanitizeLiveSessions } from "./sessionController.js";
 import {
+  completionReadiness,
   ensureLessonProgress,
   isLessonUnlocked,
   orderedLectures,
@@ -284,6 +285,7 @@ export const getUserCourseProgress = async (req, res) => {
 
     const { totalLectures, completedLectures, progressPercent } =
       calculateProgress(course, progressData?.lectureCompleted);
+    const readiness = completionReadiness(progressData, course);
 
     res.status(200).json({
       status: "success",
@@ -292,11 +294,88 @@ export const getUserCourseProgress = async (req, res) => {
         totalLectures,
         completedLectures,
         progressPercent,
+        completionReadiness: readiness,
       },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
     console.error("Get course progress error:", error);
+  }
+};
+
+// Course completion is explicit: every lesson must be watched and every
+// lesson quiz must be passed first. Passing the final quiz only makes the
+// course eligible; it never silently completes the course or issues a
+// certificate.
+export const completeCourse = async (req, res) => {
+  try {
+    if (!ensureDb(res)) return;
+
+    const { userId } = await req.auth();
+    const { courseId } = req.body || {};
+
+    const course = await Course.findById(courseId).select(
+      "courseContent enrolledStudents educator courseTitle"
+    );
+    if (!course) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Course not found" });
+    }
+
+    const user = await User.findById(userId).select("enrolledCourses");
+    const isEnrolled =
+      user?.enrolledCourses?.some((id) => String(id) === String(courseId)) ||
+      course.enrolledStudents?.some((id) => String(id) === String(userId)) ||
+      (await Enrollment.exists({ userId, courseId: course._id }));
+    if (!isEnrolled) {
+      return res.status(403).json({
+        success: false,
+        message: "Enroll in this course before marking it complete.",
+      });
+    }
+
+    let progressData = await CourseProgress.findOne({ userId, courseId });
+    if (!progressData) {
+      return res.status(400).json({
+        success: false,
+        message: "Watch every lesson and pass its quiz before completing this course.",
+      });
+    }
+
+    const readiness = completionReadiness(progressData, course);
+    progressData.eligibleForCompletion = readiness.eligible;
+    await progressData.save();
+
+    if (!readiness.eligible) {
+      return res.status(400).json({
+        success: false,
+        message: readiness.reason,
+        data: { completionReadiness: readiness },
+      });
+    }
+
+    if (!progressData.completed) {
+      progressData.completed = true;
+      progressData.completedAt = new Date();
+    }
+    await progressData.save();
+
+    progressData = await maybeIssueCertificate(userId, courseId);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Course marked as complete.",
+      data: {
+        completed: Boolean(progressData?.completed),
+        completedAt: progressData?.completedAt || null,
+        certificateId: progressData?.certificateId || null,
+        completionReadiness: readiness,
+      },
+    });
+  } catch (error) {
+    console.error("Complete course error:", error);
+    return res.status(500).json({ success: false, message: error.message });
   }
 };
 
@@ -481,6 +560,8 @@ export const getStudentDashboard = async (req, res) => {
           .map((entry) => String(entry.lectureId));
         const { totalLectures, completedLectures, progressPercent } =
           calculateProgress(course, passedLectureIds);
+        const readiness = completionReadiness(progressDoc, course);
+        const completed = Boolean(progressDoc?.completed && readiness.eligible);
         return {
           _id: String(course._id),
           courseTitle: course.courseTitle,
@@ -492,10 +573,9 @@ export const getStudentDashboard = async (req, res) => {
           totalLectures,
           completedLectures,
           progressPercent,
-          completed: Boolean(
-            progressDoc?.certificateId ||
-              (progressDoc?.completed && progressDoc?.quizPassed)
-          ),
+          completed,
+          eligibleForCompletion: readiness.eligible,
+          completionReadiness: readiness,
           lastAccessedAt: progressDoc?.lastAccessedAt || null,
           certificateId: progressDoc?.certificateId || null,
         };

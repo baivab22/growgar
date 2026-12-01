@@ -166,9 +166,11 @@ const courseSchema = new mongoose.Schema(
       max: 100,
     },
     courseContent: [chapterSchema],
+    // Exactly one delivery category: online (Meet/Zoom), recorded or offline.
+    // Older "live"/"hybrid" values are normalized on write and read.
     classMode: {
       type: String,
-      enum: ["recorded", "live", "hybrid"],
+      enum: ["online", "recorded", "offline"],
       default: "recorded",
     },
     // Online courses run on a meeting platform; offline courses meet at a venue.

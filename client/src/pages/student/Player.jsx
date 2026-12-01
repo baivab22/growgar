@@ -96,6 +96,7 @@ function Player() {
   const [courseReload, setCourseReload] = useState(0);
   const [openSections, setOpenSections] = useState(() => new Set([0]));
   const [busyLesson, setBusyLesson] = useState(false);
+  const [busyCourse, setBusyCourse] = useState(false);
   const [note, setNote] = useState("");
   const [resumeNotice, setResumeNotice] = useState(0);
   const [rating, setRating] = useState(0);
@@ -113,6 +114,7 @@ function Player() {
     getLessonAccess,
     savePosition,
     markLectureCompleted,
+    completeCourse,
     submitLessonQuiz,
     fetchQuizHistory,
   } = useCourseProgress(id);
@@ -285,6 +287,16 @@ function Player() {
     }
   };
 
+  const handleCompleteCourse = async () => {
+    if (busyCourse) return;
+    setBusyCourse(true);
+    try {
+      await completeCourse();
+    } finally {
+      setBusyCourse(false);
+    }
+  };
+
   const handleQuizSubmit = useCallback(
     (answers, meta = {}) =>
       submitLessonQuiz(activeLectureId, answers, {
@@ -401,9 +413,13 @@ function Player() {
   const percent = Number(progressSummary?.progressPercent) || 0;
   const completedCount = Number(progressSummary?.completedLectures) || 0;
   const totalCount = Number(progressSummary?.totalLectures) || lessons.length;
-  const allPassed =
-    lessons.length > 0 &&
-    lessons.every((lesson) => hasPassed(courseProgress, lesson.lectureId));
+  const courseCompleted = Boolean(courseProgress?.completed);
+  const completionEligible = Boolean(
+    progressSummary?.eligibleForCompletion ||
+      progressSummary?.completionReadiness?.eligible
+  );
+  const completionReason =
+    progressSummary?.completionReadiness?.reason || "";
   const certificateId = courseProgress?.certificateId;
 
   const denied = accessState.error || (access && (!allowed || locked));
@@ -614,13 +630,31 @@ function Player() {
                                   <Lock className="h-3.5 w-3.5" /> Next lesson
                                   needs a quiz
                                 </span>
-                              ) : (
+                              ) : courseCompleted ? (
                                 <span className="inline-flex items-center gap-2 border border-ink bg-card px-3 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
                                   <Check className="h-3.5 w-3.5" /> Course
                                   complete
                                 </span>
+                              ) : completionEligible ? (
+                                <button
+                                  type="button"
+                                  onClick={handleCompleteCourse}
+                                  disabled={busyCourse}
+                                  aria-busy={busyCourse}
+                                  className="ui-btn ui-btn-primary"
+                                >
+                                  <Check className="h-4 w-4" />
+                                  {busyCourse
+                                    ? "Completing..."
+                                    : "Mark course complete"}
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-2 border border-ink/25 bg-card px-3 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-slate-600">
+                                  <Lock className="h-3.5 w-3.5" /> All lessons
+                                  passed
+                                </span>
                               )}
-                              {allPassed && certificateId && (
+                              {courseCompleted && certificateId && (
                                 <Link
                                   to={`/certificate/${certificateId}`}
                                   className="link-underline font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink"
@@ -720,6 +754,39 @@ function Player() {
                     trailColor="#D8E2EF"
                     className="mt-3 w-full"
                   />
+                  {(completionEligible || courseCompleted) && (
+                    <div className="mt-4 border-t border-line pt-4">
+                      {courseCompleted ? (
+                        <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                          <Check className="h-4 w-4" /> Course completed
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleCompleteCourse}
+                          disabled={busyCourse}
+                          aria-busy={busyCourse}
+                          className="ui-btn ui-btn-primary w-full justify-center"
+                        >
+                          <Check className="h-4 w-4" />
+                          {busyCourse ? "Completing..." : "Mark course complete"}
+                        </button>
+                      )}
+                      {courseCompleted && certificateId && (
+                        <Link
+                          to={`/certificate/${certificateId}`}
+                          className="link-underline mt-2 inline-flex font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink"
+                        >
+                          View certificate <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                  {!courseCompleted && !completionEligible && completionReason && (
+                    <p className="mt-3 text-xs leading-relaxed text-slate-500">
+                      {completionReason}
+                    </p>
+                  )}
                   {progressError && (
                     <button
                       type="button"

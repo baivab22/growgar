@@ -117,11 +117,50 @@ export const syncLessonProgress = (progress, lectures) => {
   progress.quizScore = averageLessonScore(progress, lectures);
   progress.quizPassed = lectures.length > 0 && passedIds.length === lectures.length;
   progress.quizCompleted = progress.quizPassed;
-  progress.completed = progress.quizPassed;
+  // Course completion is an explicit learner action; passing quizzes alone
+  // makes a course eligible, it does not mark it complete.
   progress.progressPercent = lectures.length
     ? Math.min(100, Math.round((passedIds.length * 100) / lectures.length))
     : 0;
-  if (progress.completed && !progress.completedAt) progress.completedAt = new Date();
   if (!progress.startedAt && passedIds.length) progress.startedAt = new Date();
   return progress;
+};
+
+// A course can only be marked complete when every chapter/lesson has been
+// watched and its own quiz has been passed. Watching alone never counts.
+export const completionReadiness = (progress, course) => {
+  const lessons = orderedLectures(course);
+  const watched = lessons.filter((lesson) =>
+    Boolean(getLessonProgress(progress, lesson.lectureId)?.watched)
+  );
+  const passed = lessons.filter((lesson) => hasPassedLesson(progress, lesson.lectureId));
+  const missingQuizzes = lessons.filter((lesson) => !lesson.hasQuiz);
+  const allWatched = lessons.length > 0 && watched.length === lessons.length;
+  const allPassed = lessons.length > 0 && passed.length === lessons.length;
+  const eligible =
+    lessons.length > 0 &&
+    missingQuizzes.length === 0 &&
+    allWatched &&
+    allPassed;
+
+  let reason = "";
+  if (!lessons.length) reason = "This course has no lessons to complete.";
+  else if (missingQuizzes.length) {
+    reason = "Every lesson needs a quiz before this course can be completed.";
+  } else if (!allWatched) {
+    reason = "Watch every lesson before marking this course complete.";
+  } else if (!allPassed) {
+    reason = "Pass the quiz for every lesson before marking this course complete.";
+  }
+
+  return {
+    eligible,
+    reason,
+    totalLessons: lessons.length,
+    watchedLessons: watched.length,
+    passedLessons: passed.length,
+    allWatched,
+    allPassed,
+    missingQuizzes: missingQuizzes.map((lesson) => lesson.lectureId),
+  };
 };

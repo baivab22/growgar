@@ -2,6 +2,7 @@ import express from "express";
 import {
   getAdminOverview,
   listAdminCourses,
+  listAdminReviews,
   listUsers,
   updateUserRole,
   updateUserStatus,
@@ -23,6 +24,7 @@ adminRouter.use(requireAuth, protectAdmin);
 
 adminRouter.get("/overview", getAdminOverview);
 adminRouter.get("/courses", listAdminCourses);
+adminRouter.get("/reviews", listAdminReviews);
 adminRouter.get("/users", listUsers);
 adminRouter.put("/users/:id/role", updateUserRole);
 adminRouter.put("/users/:id/status", updateUserStatus);

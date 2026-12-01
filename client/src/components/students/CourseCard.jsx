@@ -3,8 +3,7 @@ import { Link } from "react-router-dom";
 import {
   calculateNumOfLectures,
   calculateRatings,
-  classModeLabel,
-  courseModeLabel,
+  courseCategoryLabel,
   finalCoursePrice,
   formatMoney,
   isPaidCourse,
@@ -64,9 +63,7 @@ function CourseCard({ course, index = 0, onWishlistChange }) {
   const discount = Math.max(0, Number(course.discount) || 0);
   const hasThumbnail = Boolean(course.courseThumbnail) && !imageError;
   const courseLink = course._id ? `/course/${course._id}` : "/course-list";
-  const modeLabel = `${courseModeLabel(course.courseMode)} · ${classModeLabel(
-    course.classMode
-  )}`;
+  const modeLabel = courseCategoryLabel(course);
 
   const handleMouseMove = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -188,7 +185,7 @@ function CourseCard({ course, index = 0, onWishlistChange }) {
                 <Users className="h-3 w-3" />
                 {enrolledCount} learner{enrolledCount === 1 ? "" : "s"}
               </span>
-              {course.classMode !== "recorded" && (
+              {courseCategoryLabel(course).startsWith("Online") && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1 text-[11px] font-medium text-slate-600">
                   <Video className="h-3 w-3" />
                   Live

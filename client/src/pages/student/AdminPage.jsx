@@ -10,7 +10,7 @@ import ErrorState from "../../components/common/ErrorState";
 import EmptySection from "../../components/common/EmptySection";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import { ArrowRight, Check, Clock, Close, Search, Shield, Trend } from "../../components/common/Icons";
-import { courseModeLabel } from "../../utils/courseHelpers";
+import { courseCategoryLabel } from "../../utils/courseHelpers";
 import { assets } from "../../assets/assets";
 
 const TABS = [
@@ -19,6 +19,7 @@ const TABS = [
   { id: "settings", label: "Payment settings" },
   { id: "users", label: "Users" },
   { id: "courses", label: "Courses" },
+  { id: "reviews", label: "Reviews" },
 ];
 
 const PAYMENT_STATUSES = [
@@ -277,6 +278,9 @@ function AdminPage() {
   const [courses, setCourses] = useState([]);
   const [coursesLoading, setCoursesLoading] = useState(false);
   const [courseSearch, setCourseSearch] = useState("");
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewSearch, setReviewSearch] = useState("");
   const [payments, setPayments] = useState([]);
   const [paymentMeta, setPaymentMeta] = useState({ total: 0, page: 1, pages: 0 });
   const [paymentStatus, setPaymentStatus] = useState("submitted");
@@ -354,6 +358,22 @@ function AdminPage() {
     }
   }, [authHeaders, backendUrl]);
 
+  const loadReviews = useCallback(async () => {
+    setReviewsLoading(true);
+    try {
+      const headers = await authHeaders();
+      const { data } = await axios.get(`${backendUrl}/api/admin/reviews?limit=100`, {
+        headers,
+      });
+      if (data?.status !== "success" && data?.success !== true) {
+        throw new Error("Could not load reviews");
+      }
+      setReviews(data.data?.reviews || []);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [authHeaders, backendUrl]);
+
   const loadPayments = useCallback(async () => {
     const headers = await authHeaders();
     const params = new URLSearchParams({
@@ -383,9 +403,10 @@ function AdminPage() {
     if (activeTab === "payments") return loadPayments();
     if (activeTab === "settings") return loadSettings();
     if (activeTab === "courses") return loadCourses();
+    if (activeTab === "reviews") return loadReviews();
     if (activeTab === "users") return loadUsers();
     return loadOverview();
-  }, [activeTab, loadOverview, loadUsers, loadCourses, loadPayments, loadSettings]);
+  }, [activeTab, loadOverview, loadUsers, loadCourses, loadReviews, loadPayments, loadSettings]);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -441,6 +462,19 @@ function AdminPage() {
         course.educator?.name?.toLowerCase().includes(term)
     );
   }, [courses, courseSearch]);
+
+  const visibleReviews = useMemo(() => {
+    const term = reviewSearch.trim().toLowerCase();
+    if (!term) return reviews;
+    return reviews.filter(
+      (review) =>
+        review.courseTitle?.toLowerCase().includes(term) ||
+        review.educatorName?.toLowerCase().includes(term) ||
+        review.userName?.toLowerCase().includes(term) ||
+        review.title?.toLowerCase().includes(term) ||
+        review.body?.toLowerCase().includes(term)
+    );
+  }, [reviews, reviewSearch]);
 
   const submitRoleChange = async () => {
     const { userId, role } = roleChange || {};
@@ -656,6 +690,7 @@ function AdminPage() {
                       ["Draft courses", overview.draftCourses],
                       ["Total enrollments", overview.totalEnrollments],
                       ["Certificates", overview.totalCertificates],
+                      ["Course reviews", overview.totalReviews],
                       ["Payments awaiting review", overview.paymentsAwaitingReview],
                       ["Approved payments", overview.approvedPayments],
                     ].map(([label, value]) => (
@@ -956,7 +991,7 @@ function AdminPage() {
                             </td>
                             <td className="ui-td">
                               <span className="ui-badge bg-lime text-ink">
-                                {courseModeLabel(course.courseMode)}
+                                {courseCategoryLabel(course)}
                               </span>
                             </td>
                             <td className="ui-td text-slate-500">
@@ -989,6 +1024,105 @@ function AdminPage() {
                               >
                                 Manage <ArrowRight className="h-3.5 w-3.5" />
                               </Link>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {activeTab === "reviews" && (
+              <section className="ui-card mt-6 overflow-hidden p-0">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                  <div>
+                    <h2 className="ui-section-title">Teacher &amp; course reviews</h2>
+                    <p className="ui-subtitle">
+                      Every rating and review submitted by learners, including
+                      courses created by other educators.
+                    </p>
+                  </div>
+                  <label htmlFor="admin-review-search" className="sr-only">
+                    Search reviews
+                  </label>
+                  <input
+                    id="admin-review-search"
+                    value={reviewSearch}
+                    onChange={(event) => setReviewSearch(event.target.value)}
+                    placeholder="Course, teacher or student..."
+                    className="ui-input max-w-xs"
+                  />
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="ui-table min-w-[900px]">
+                    <thead className="border-b border-slate-200 bg-slate-50">
+                      <tr>
+                        <th className="ui-th">Course / teacher</th>
+                        <th className="ui-th">Student</th>
+                        <th className="ui-th">Rating</th>
+                        <th className="ui-th">Review</th>
+                        <th className="ui-th">Submitted</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {reviewsLoading && reviews.length === 0 ? (
+                        <tr>
+                          <td colSpan="5" className="p-6">
+                            <Loading label="Loading reviews..." compact />
+                          </td>
+                        </tr>
+                      ) : visibleReviews.length === 0 ? (
+                        <tr>
+                          <td colSpan="5" className="p-0">
+                            <EmptySection
+                              imageSrc={assets.student}
+                              title={
+                                reviews.length === 0
+                                  ? "No reviews yet"
+                                  : "No matching reviews"
+                              }
+                              description={
+                                reviews.length === 0
+                                  ? "Learner reviews will appear here once they are posted."
+                                  : "Try another course, teacher or student name."
+                              }
+                              size="sm"
+                            />
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleReviews.map((review) => (
+                          <tr key={review.reviewId || review._id} className="hover:bg-slate-50/70">
+                            <td className="ui-td">
+                              <p className="font-medium text-slate-800">
+                                {review.courseTitle}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Teacher: {review.educatorName}
+                              </p>
+                            </td>
+                            <td className="ui-td text-slate-600">{review.userName}</td>
+                            <td className="ui-td">
+                              <span className="ui-badge border-ink bg-lime text-ink">
+                                {review.rating} / 5
+                              </span>
+                            </td>
+                            <td className="ui-td max-w-md">
+                              {review.title && (
+                                <p className="font-semibold text-slate-800">
+                                  {review.title}
+                                </p>
+                              )}
+                              {review.body && (
+                                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                                  {review.body}
+                                </p>
+                              )}
+                            </td>
+                            <td className="ui-td text-xs text-slate-500">
+                              {formatDate(review.createdAt)}
                             </td>
                           </tr>
                         ))

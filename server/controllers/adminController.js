@@ -3,6 +3,7 @@ import Certificate from "../models/Certificate.js";
 import User from "../models/User.js";
 import Payment from "../models/Payment.js";
 import Enrollment from "../models/Enrollment.js";
+import Review from "../models/Review.js";
 import { ensureDb } from "../configs/mongodb.js";
 import { normalizeRole } from "../utils/roles.js";
 
@@ -37,6 +38,58 @@ export const listAdminCourses = async (req, res) => {
   }
 };
 
+// Admin can read every course/student review, including reviews of courses
+// authored by other educators.
+export const listAdminReviews = async (req, res) => {
+  try {
+    if (!ensureDb(res)) return;
+
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+
+    const [reviews, total] = await Promise.all([
+      Review.find({})
+        .populate({
+          path: "courseId",
+          select: "courseTitle educator",
+          populate: { path: "educator", select: "name" },
+        })
+        .populate("userId", "name imageUrl")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Review.countDocuments({}),
+    ]);
+
+    const data = reviews.map((review) => ({
+      reviewId: review.reviewId,
+      rating: Number(review.rating) || 0,
+      title: review.title || "",
+      body: review.body || "",
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+      courseId: String(review.courseId?._id || review.courseId || ""),
+      courseTitle: review.courseId?.courseTitle || "Course",
+      educatorName: review.courseId?.educator?.name || "Unknown educator",
+      userId: String(review.userId?._id || review.userId || ""),
+      userName: review.userId?.name || "Student",
+      imageUrl: review.userId?.imageUrl || null,
+    }));
+
+    return res.status(200).json({
+      status: "success",
+      success: true,
+      data: {
+        reviews: data,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 export const getAdminOverview = async (req, res) => {
   try {
     if (!ensureDb(res)) return;
@@ -47,6 +100,7 @@ export const getAdminOverview = async (req, res) => {
       courseStatusCounts,
       certificates,
       enrollmentCount,
+      reviewCount,
       paymentStats,
       recentUsers,
       recentCourses,
@@ -57,6 +111,7 @@ export const getAdminOverview = async (req, res) => {
       Course.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
       Certificate.countDocuments({ valid: true }),
       Enrollment.countDocuments({}),
+      Review.countDocuments({}),
       Payment.aggregate([
         {
           $group: {
@@ -133,6 +188,7 @@ export const getAdminOverview = async (req, res) => {
         recentActivities,
         totalCertificates: certificates,
         totalEnrollments: enrollmentCount,
+        totalReviews: reviewCount,
         paymentsAwaitingReview: awaitingReview,
         approvedPayments: approvedPayments?.count || 0,
         approvedRevenue: Math.round((approvedPayments?.amount || 0) * 100) / 100,

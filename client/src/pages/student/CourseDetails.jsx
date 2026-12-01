@@ -24,8 +24,7 @@ import {
   coursePriceLabel,
   formatMoney,
   isPaidCourse,
-  classModeLabel,
-  courseModeLabel,
+  courseCategoryLabel,
   formatSessionDate,
   sessionProviderLabel,
   sessionVenue,
@@ -370,7 +369,7 @@ function CourseDetails() {
                     </div>
                     <span className="ui-badge flex items-center gap-1.5 bg-lime text-ink">
                       <Video className="h-3.5 w-3.5" />
-                      {courseModeLabel(courseData.courseMode)} · {classModeLabel(courseData.classMode)}
+                      {courseCategoryLabel(courseData)}
                     </span>
                   </div>
 

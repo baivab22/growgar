@@ -78,22 +78,51 @@ export const getOrderedLessons = (course) => {
     );
 };
 
+// Exactly three delivery categories. "Online" means a live class on Zoom or
+// Google Meet; "recorded" is self-paced; "offline" is in person at a venue.
 export const CLASS_MODES = [
   { id: "all", label: "All classes" },
-  { id: "recorded", label: "Recorded" },
-  { id: "live", label: "Live" },
+  { id: "online", label: "Online", hint: "Live on Zoom or Google Meet" },
+  { id: "recorded", label: "Recorded", hint: "Self-paced lessons" },
+  { id: "offline", label: "Offline", hint: "In person at a venue" },
 ];
 
+// Kept for older saved links that still use a courseMode query parameter.
 export const COURSE_MODES = [
   { id: "all", label: "All" },
   { id: "online", label: "Online" },
   { id: "offline", label: "Offline" },
 ];
 
+const LEGACY_CATEGORIES = { live: "online", hybrid: "online" };
+
+export const normalizeCourseCategory = (mode, fallback = "recorded") => {
+  if (["online", "recorded", "offline"].includes(mode)) return mode;
+  if (LEGACY_CATEGORIES[mode]) return LEGACY_CATEGORIES[mode];
+  return fallback;
+};
+
+export const courseCategory = (course) =>
+  normalizeCourseCategory(
+    course?.classMode,
+    course?.courseMode === "offline" ? "offline" : "recorded"
+  );
+
+export const courseModeForCategory = (category) =>
+  category === "offline" ? "offline" : "online";
+
+export const courseCategoryLabel = (course) => {
+  const category = typeof course === "string" ? course : courseCategory(course);
+  if (category === "online") return "Online · Meet/Zoom";
+  if (category === "offline") return "Offline";
+  return "Recorded";
+};
+
 export const courseModeLabel = (mode) =>
   mode === "offline" ? "Offline" : "Online";
 
-export const isOfflineCourse = (course) => course?.courseMode === "offline";
+export const isOfflineCourse = (course) =>
+  courseCategory(course) === "offline";
 
 export const sessionProviderLabel = (provider) => {
   if (provider === "zoom") return "Zoom";
@@ -157,11 +186,7 @@ export const coursePriceLabel = (course, currency = "NPR") =>
     ? formatMoney(finalCoursePrice(course), currency)
     : "Free";
 
-export const classModeLabel = (mode) => {
-  if (mode === "live") return "Live class";
-  if (mode === "hybrid") return "Live + recorded";
-  return "Recorded";
-};
+export const classModeLabel = (mode) => courseCategoryLabel(mode);
 
 export const getLiveSessions = (course) =>
   Array.isArray(course?.liveSessions) ? [...course.liveSessions] : [];

@@ -14,13 +14,15 @@ import LiveSessionModal from "../../components/educator/LiveSessionModal";
 import LessonQuizModal from "../../components/educator/LessonQuizModal";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import {
-  sessionProviderLabel,
+  CLASS_MODES,
   COURSE_LEVELS,
   COURSE_STATUSES,
   COURSE_VISIBILITIES,
+  courseModeForCategory,
   getListItems,
   getPreviewVideo,
   levelLabel,
+  sessionProviderLabel,
   statusLabel,
   visibilityLabel,
 } from "../../utils/courseHelpers";
@@ -258,7 +260,7 @@ function AddCourse() {
     if (formState.image.size > 4 * 1024 * 1024) {
       return "Thumbnail must be smaller than 4 MB";
     }
-    if (formState.courseMode === "offline" && !formState.venue.trim()) {
+    if (formState.classMode === "offline" && !formState.venue.trim()) {
       return "Add a venue for this offline course";
     }
     const price = Number(formState.coursePrice);
@@ -270,22 +272,31 @@ function AddCourse() {
     if (formState.previewVideoUrl.trim() && !getPreviewVideo(formState.previewVideoUrl)) {
       return "Enter a valid preview video URL (YouTube or a direct video link)";
     }
-    if (formState.classMode !== "live") {
-      if (formState.chapters.length === 0) return "Add at least one chapter";
-      if (lessonCount === 0) return "Add at least one recorded lesson";
-    }
+    if (formState.chapters.length === 0) return "Add at least one chapter";
+    if (lessonCount === 0) return "Add at least one lesson";
     if (formState.classMode !== "recorded" && formState.liveSessions.length === 0) {
-      return "Schedule at least one live session";
+      return formState.classMode === "online"
+        ? "Schedule at least one Zoom or Google Meet session"
+        : "Schedule at least one in-person session";
     }
-    if (formState.classMode !== "live" || formState.status === "published") {
-      for (const chapter of formState.chapters) {
-        for (const lecture of chapter.chapterContent) {
-          if (!lecture.quiz?.length) {
-            return `Add a quiz for “${lecture.lectureTitle}”`;
-          }
-          if (lecture.quiz.some((question) => !isQuizQuestionComplete(question))) {
-            return `Fill in every question and option for “${lecture.lectureTitle}”`;
-          }
+    if (formState.classMode === "online") {
+      const hasMeeting = formState.liveSessions.some(
+        (session) =>
+          ["zoom", "google_meet"].includes(session.provider) ||
+          Boolean(session.joinUrl?.trim())
+      );
+      if (!hasMeeting) {
+        return "Add a Zoom or Google Meet link to your online session";
+      }
+    }
+    // Every lesson must have a quiz for learners to progress and finish the course.
+    for (const chapter of formState.chapters) {
+      for (const lecture of chapter.chapterContent) {
+        if (!lecture.quiz?.length) {
+          return `Add a quiz for “${lecture.lectureTitle}”`;
+        }
+        if (lecture.quiz.some((question) => !isQuizQuestionComplete(question))) {
+          return `Fill in every question and option for “${lecture.lectureTitle}”`;
         }
       }
     }
@@ -307,9 +318,9 @@ function AddCourse() {
         courseDescription: quillRef.current?.root.innerHTML || "",
         coursePrice: Number(formState.coursePrice) || 0,
         discount: Number(formState.discount) || 0,
-        courseMode: formState.courseMode,
+        courseMode: courseModeForCategory(formState.classMode),
         classMode: formState.classMode,
-        venue: formState.venue.trim(),
+        venue: formState.classMode === "offline" ? formState.venue.trim() : "",
         courseSubtitle: formState.courseSubtitle.trim(),
         category: formState.category.trim() || "General",
         level: formState.level,
@@ -576,12 +587,12 @@ function AddCourse() {
             </div>
 
             <div>
-              <span className="ui-label">How will this class run?</span>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  { id: "recorded", label: "Recorded", hint: "Self-paced lessons" },
-                  { id: "live", label: "Live", hint: "Scheduled Google Meet sessions" },
-                ].map((mode) => (
+              <span className="ui-label">Course category</span>
+              <p className="ui-subtitle mb-2">
+                Choose one: online live classes, recorded lessons, or in-person.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {CLASS_MODES.filter((mode) => mode.id !== "all").map((mode) => (
                   <button
                     key={mode.id}
                     type="button"
@@ -591,6 +602,7 @@ function AddCourse() {
                         payload: mode.id,
                       })
                     }
+                    aria-pressed={formState.classMode === mode.id}
                     className={`border px-3 py-3 text-left transition-colors ${
                       formState.classMode === mode.id
                         ? "border-ink bg-ink text-paper"
@@ -602,36 +614,7 @@ function AddCourse() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div>
-              <span className="ui-label">Where will this course run?</span>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  { id: "online", label: "Online", hint: "Meet on Zoom, Google Meet or a link" },
-                  { id: "offline", label: "Offline", hint: "In person at a venue" },
-                ].map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() =>
-                      dispatch({
-                        type: COURSE_ACTIONS.SET_COURSE_MODE,
-                        payload: mode.id,
-                      })
-                    }
-                    className={`border px-3 py-3 text-left transition-colors ${
-                      formState.courseMode === mode.id
-                        ? "border-ink bg-lime text-ink"
-                        : "border-ink/20 bg-canvas text-slate-700 hover:border-ink"
-                    }`}
-                  >
-                    <span className="block text-sm font-semibold">{mode.label}</span>
-                    <span className="mt-0.5 block text-xs opacity-75">{mode.hint}</span>
-                  </button>
-                ))}
-              </div>
-              {formState.courseMode === "offline" && (
+              {formState.classMode === "offline" && (
                 <div className="mt-4">
                   <label htmlFor="course-venue" className="ui-label">
                     Main venue / address *
@@ -872,14 +855,16 @@ function AddCourse() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="ui-section-title">
-                  {formState.courseMode === "offline" ? "Class sessions" : "Live sessions"}
+                  {formState.classMode === "offline"
+                    ? "In-person sessions"
+                    : "Live sessions"}
                 </h2>
                 <p className="ui-subtitle">
                   {formState.classMode === "recorded"
-                    ? "Switch to Live or Hybrid above to schedule sessions."
-                    : formState.courseMode === "offline"
+                    ? "Recorded courses are self-paced and need no scheduled sessions."
+                    : formState.classMode === "offline"
                       ? `${formState.liveSessions.length} in-person session${formState.liveSessions.length === 1 ? "" : "s"}. Venues are shown to enrolled learners.`
-                      : `${formState.liveSessions.length} scheduled session${formState.liveSessions.length === 1 ? "" : "s"}. Join links are only shown to enrolled learners.`}
+                      : `${formState.liveSessions.length} scheduled session${formState.liveSessions.length === 1 ? "" : "s"}. Create a Zoom or Google Meet link, or paste one manually.`}
                 </p>
               </div>
               {formState.classMode !== "recorded" && (
@@ -942,7 +927,7 @@ function AddCourse() {
                 ))}
                 {formState.liveSessions.length === 0 && (
                   <p className="border border-dashed border-ink/25 bg-canvas p-5 text-center text-sm text-slate-500">
-                    No live sessions yet. Schedule one with Google Meet or paste an existing link.
+                    No sessions yet. Schedule one with Zoom or Google Meet, or paste an existing link.
                   </p>
                 )}
               </div>
@@ -1222,7 +1207,7 @@ function AddCourse() {
         zoomCreating={zoomCreating}
         onMeetCreate={createGoogleMeetMeeting}
         meetCreating={meetCreating}
-        courseMode={formState.courseMode}
+        courseMode={courseModeForCategory(formState.classMode)}
       />
 
       <ConfirmDialog

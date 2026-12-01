@@ -317,10 +317,18 @@ export const courseFormReducer = (state, action) => {
       return { ...state, image: action.payload };
 
     case COURSE_ACTIONS.SET_COURSE_MODE:
-      return { ...state, courseMode: action.payload };
+      return { ...state, courseMode: action.payload === "offline" ? "offline" : "online" };
 
-    case COURSE_ACTIONS.SET_CLASS_MODE:
-      return { ...state, classMode: action.payload };
+    case COURSE_ACTIONS.SET_CLASS_MODE: {
+      const classMode = action.payload;
+      return {
+        ...state,
+        classMode,
+        courseMode: classMode === "offline" ? "offline" : "online",
+        liveSessions: classMode === "recorded" ? [] : state.liveSessions,
+        venue: classMode === "offline" ? state.venue : "",
+      };
+    }
 
     case COURSE_ACTIONS.SET_VENUE:
       return { ...state, venue: action.payload };

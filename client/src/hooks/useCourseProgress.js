@@ -79,6 +79,13 @@ export const useCourseProgress = (courseId, backendUrl, getToken) => {
             totalLectures: Number(progress.totalLectures) || 0,
             completedLectures: Number(progress.completedLectures) || 0,
             progressPercent: Number(progress.progressPercent) || 0,
+            completed: Boolean(progress.progressData?.completed),
+            eligibleForCompletion: Boolean(
+              progress.completionReadiness?.eligible ||
+                progress.progressData?.eligibleForCompletion
+            ),
+            completionReadiness: progress.completionReadiness || null,
+            certificateId: progress.progressData?.certificateId || null,
           }
         : null,
     [progress]
@@ -118,6 +125,7 @@ export const useCourseProgress = (courseId, backendUrl, getToken) => {
           totalLectures: Number(payload.totalLectures) || 0,
           completedLectures: Number(payload.completedLectures) || 0,
           progressPercent: Number(payload.progressPercent) || 0,
+          completionReadiness: payload.completionReadiness || null,
         });
         return payload;
       } catch (loadError) {
@@ -252,6 +260,26 @@ export const useCourseProgress = (courseId, backendUrl, getToken) => {
     [applyProgressPercent, courseId, loadProgress, request]
   );
 
+  // Finishing a course is a separate learner action. The server refuses until
+  // every lesson has been watched and every lesson quiz has been passed.
+  const completeCourse = useCallback(async () => {
+    if (!courseId) return null;
+    try {
+      const response = await request(`/api/user/complete-course`, {
+        method: "post",
+        data: { courseId },
+      });
+      toast.success(response?.message || "Course marked as complete");
+      await loadProgress({ silent: true });
+      return response?.data || null;
+    } catch (completeError) {
+      const message = messageOf(completeError);
+      setError(message);
+      toast.error(message);
+      return null;
+    }
+  }, [courseId, loadProgress, request]);
+
   const fetchQuizHistory = useCallback(
     async (lectureId) => {
       if (!courseId) return [];
@@ -282,6 +310,7 @@ export const useCourseProgress = (courseId, backendUrl, getToken) => {
     savePosition,
     saveVideoPosition: savePosition,
     markLectureCompleted,
+    completeCourse,
     submitLessonQuiz,
     fetchQuizHistory,
     clearError: () => setError(null),

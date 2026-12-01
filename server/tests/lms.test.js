@@ -67,7 +67,7 @@ const createCourse = async (
     courseDescription: "<p>A test course.</p>",
     coursePrice: price,
     discount,
-    classMode: "recorded",
+    classMode: extra.classMode || "recorded",
     courseContent: [
       {
         chapterId: "chapter-1",
@@ -193,7 +193,7 @@ describe("Growgar LMS API", () => {
       "Offline Workshop",
       0,
       0,
-      { courseMode: "offline", venue: "Studio 4, Market Street" }
+      { classMode: "offline", venue: "Studio 4, Market Street" }
     );
 
     const online = await request.get(`/api/courses/${freeCourseId}`);
@@ -604,7 +604,7 @@ describe("Growgar LMS API", () => {
     assert.equal(unlocked.status, 200, unlocked.body.message);
   });
 
-  it("issues and verifies a certificate after the final lesson quiz", async () => {
+  it("issues and verifies a certificate after explicit course completion", async () => {
     const progress = await request
       .post("/api/user/update-course-progress")
       .set(auth(studentToken))
@@ -628,10 +628,17 @@ describe("Growgar LMS API", () => {
     assert.equal(quiz.status, 200, JSON.stringify(quiz.body));
     assert.equal(quiz.body.data.passed, true);
     assert.equal(quiz.body.data.progressPercent, 100);
-    assert.match(quiz.body.data.certificateId, /^\d{6}$/);
+    assert.equal(quiz.body.data.certificateId, null);
+
+    const completion = await request
+      .post("/api/user/complete-course")
+      .set(auth(studentToken))
+      .send({ courseId: paidCourseId });
+    assert.equal(completion.status, 200, JSON.stringify(completion.body));
+    assert.match(completion.body.data.certificateId, /^\d{6}$/);
 
     const verification = await request.get(
-      `/api/certificates/verify/${quiz.body.data.certificateId}`
+      `/api/certificates/verify/${completion.body.data.certificateId}`
     );
     assert.equal(verification.status, 200);
     assert.equal(verification.body.data.valid, true);
@@ -917,7 +924,7 @@ describe("Growgar LMS API", () => {
 
     assert.equal(response.status, 201, response.body.message);
     const course = response.body.data.course;
-    assert.equal(course.classMode, "live");
+    assert.equal(course.classMode, "online");
     assert.equal(course.liveSessions.length, 1);
     assert.equal(course.liveSessions[0].provider, "google_meet");
     assert.equal(

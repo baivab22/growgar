@@ -19,14 +19,17 @@ import {
   serializeQuizSettings,
 } from "../../reducers/courseFormReducer";
 import {
-  sessionProviderLabel,
+  CLASS_MODES,
   COURSE_LEVELS,
   COURSE_STATUSES,
   COURSE_VISIBILITIES,
   asText,
+  courseCategory,
+  courseModeForCategory,
   getListItems,
   getPreviewVideo,
   joinListItems,
+  sessionProviderLabel,
 } from "../../utils/courseHelpers";
 
 function EditCourse() {
@@ -114,9 +117,9 @@ function EditCourse() {
       courseTitle: loaded.courseTitle || "",
       courseDescription: loaded.courseDescription || "",
       isPublished: Boolean(loaded.isPublished),
-      courseMode: loaded.courseMode || "online",
+      courseMode: courseModeForCategory(courseCategory(loaded)),
       venue: loaded.venue || "",
-      classMode: loaded.classMode || "recorded",
+      classMode: courseCategory(loaded),
       coursePrice: Number(loaded.coursePrice) || 0,
       discount: Number(loaded.discount) || 0,
       courseSubtitle: asText(loaded.courseSubtitle),
@@ -194,8 +197,8 @@ function EditCourse() {
     coursePrice: Number(details.coursePrice) || 0,
     discount: Number(details.discount) || 0,
     isPublished: details.isPublished,
-    courseMode: details.courseMode,
-    venue: String(details.venue).trim(),
+    courseMode: courseModeForCategory(details.classMode),
+    venue: details.classMode === "offline" ? String(details.venue).trim() : "",
     classMode: details.classMode,
     courseSubtitle: details.courseSubtitle.trim(),
     category: details.category.trim() || "General",
@@ -260,7 +263,7 @@ function EditCourse() {
       toast.error("Quiz availability end must be after the start");
       return;
     }
-    if (details.courseMode === "offline" && !String(details.venue).trim()) {
+    if (details.classMode === "offline" && !String(details.venue).trim()) {
       toast.error("Add a venue for this offline course");
       return;
     }
@@ -935,20 +938,27 @@ function EditCourse() {
             </div>
 
             <div>
-              <span className="ui-label">Where does this course happen?</span>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  { id: "online", label: "Online", hint: "Learn from anywhere" },
-                  { id: "offline", label: "Offline", hint: "Meet at a physical venue" },
-                ].map((mode) => (
+              <span className="ui-label">Course category</span>
+              <p className="ui-subtitle mb-2">
+                One category per course: online live classes, recorded lessons,
+                or in-person sessions.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {CLASS_MODES.filter((mode) => mode.id !== "all").map((mode) => (
                   <button
                     key={mode.id}
                     type="button"
                     onClick={() =>
-                      setDetails((previous) => ({ ...previous, courseMode: mode.id }))
+                      setDetails((previous) => ({
+                        ...previous,
+                        classMode: mode.id,
+                        courseMode: courseModeForCategory(mode.id),
+                        venue: mode.id === "offline" ? previous.venue : "",
+                      }))
                     }
+                    aria-pressed={details.classMode === mode.id}
                     className={`border px-3 py-3 text-left transition-colors ${
-                      details.courseMode === mode.id
+                      details.classMode === mode.id
                         ? "border-ink bg-ink text-paper"
                         : "border-ink/20 bg-canvas text-slate-700 hover:border-ink"
                     }`}
@@ -958,7 +968,7 @@ function EditCourse() {
                   </button>
                 ))}
               </div>
-              {details.courseMode === "offline" && (
+              {details.classMode === "offline" && (
                 <div className="mt-4">
                   <label htmlFor="edit-course-venue" className="ui-label">
                     Main venue / address *
@@ -978,37 +988,7 @@ function EditCourse() {
                 </div>
               )}
               <p className="mt-2 text-xs text-slate-500">
-                Save details to apply the course category.
-              </p>
-            </div>
-
-            <div>
-              <span className="ui-label">How will this class run?</span>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  { id: "recorded", label: "Recorded", hint: "Self-paced lessons" },
-                  { id: "live", label: "Live", hint: "Scheduled Google Meet sessions" },
-                ].map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() =>
-                      setDetails((previous) => ({ ...previous, classMode: mode.id }))
-                    }
-                    className={`border px-3 py-3 text-left transition-colors ${
-                      details.classMode === mode.id
-                        ? "border-ink bg-ink text-paper"
-                        : "border-ink/20 bg-canvas text-slate-700 hover:border-ink"
-                    }`}
-                  >
-                    <span className="block text-sm font-semibold">{mode.label}</span>
-                    <span className="mt-0.5 block text-xs opacity-75">{mode.hint}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Save details to apply the class format. Older courses with both formats
-                still display as “Live + recorded”; choose one type to keep it simple.
+                Save details to apply the category.
               </p>
             </div>
 
@@ -1478,12 +1458,14 @@ function EditCourse() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="ui-section-title">
-                  {course.courseMode === "offline" ? "Class sessions" : "Live sessions"}
+                  {courseCategory(course) === "offline"
+                    ? "In-person sessions"
+                    : "Live sessions"}
                 </h2>
                 <p className="ui-subtitle">
-                  {course.classMode === "recorded"
-                    ? "Set the class format to Live or Hybrid to schedule sessions."
-                    : course.courseMode === "offline"
+                  {courseCategory(course) === "recorded"
+                    ? "Recorded courses are self-paced and need no scheduled sessions."
+                    : courseCategory(course) === "offline"
                       ? `${course.liveSessions?.length || 0} in-person session${course.liveSessions?.length === 1 ? "" : "s"}. Venues are shown to enrolled learners.`
                       : `${course.liveSessions?.length || 0} scheduled session${course.liveSessions?.length === 1 ? "" : "s"}. Join links stay private to enrolled learners.`}
                 </p>
@@ -1632,7 +1614,7 @@ function EditCourse() {
         zoomCreating={zoomCreating}
         onMeetCreate={createGoogleMeetMeeting}
         meetCreating={meetCreating}
-        courseMode={course?.courseMode || "online"}
+        courseMode={courseModeForCategory(courseCategory(course))}
       />
 
       <ConfirmDialog

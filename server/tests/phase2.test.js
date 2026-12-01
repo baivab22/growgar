@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import supertest from "supertest";
+import User from "../models/User.js";
 import { pngBuffer, startTestDatabase } from "./helpers.js";
 
 process.env.NODE_ENV = "test";
@@ -10,6 +11,7 @@ process.env.ADMIN_EMAIL = "phase2-admin@tests.growgar.local";
 let app;
 let request;
 let database;
+let adminToken;
 let educatorToken;
 let studentToken;
 let outsiderToken;
@@ -90,6 +92,11 @@ describe("Growgar LMS Phase 2", () => {
   });
 
   it("sets up an instructor, learners and a two-lesson course", async () => {
+    adminToken = await signup("Phase2 Admin", process.env.ADMIN_EMAIL, "student");
+    await User.findOneAndUpdate(
+      { email: process.env.ADMIN_EMAIL },
+      { $set: { role: "admin" } }
+    );
     educatorToken = await signup("Phase2 Instructor", "phase2-instructor@tests.local", "educator");
     studentToken = await signup("Phase2 Learner", "phase2-student@tests.local", "student");
     outsiderToken = await signup("Phase2 Outsider", "phase2-outsider@tests.local", "student");
@@ -186,8 +193,15 @@ describe("Growgar LMS Phase 2", () => {
     assert.equal(secondQuiz.status, 200, JSON.stringify(secondQuiz.body));
     assert.equal(secondQuiz.body.data.passed, true);
     assert.equal(secondQuiz.body.data.progressPercent, 100);
-    assert.match(secondQuiz.body.data.certificateId, /^\d{6}$/);
-    certificateId = secondQuiz.body.data.certificateId;
+    assert.equal(secondQuiz.body.data.certificateId, null);
+
+    const completion = await request
+      .post("/api/user/complete-course")
+      .set(auth(studentToken))
+      .send({ courseId });
+    assert.equal(completion.status, 200, JSON.stringify(completion.body));
+    assert.match(completion.body.data.certificateId, /^\d{6}$/);
+    certificateId = completion.body.data.certificateId;
 
     const progress = await request
       .post("/api/user/get-course-progress")
@@ -522,8 +536,15 @@ describe("Growgar LMS Phase 2", () => {
         answers: [0],
       });
     assert.equal(finalQuiz.status, 200, JSON.stringify(finalQuiz.body));
-    assert.equal(finalQuiz.body.data.courseComplete, true);
-    assert.match(finalQuiz.body.data.certificateId, /^\d{6}$/);
+    assert.equal(finalQuiz.body.data.courseComplete, false);
+    assert.equal(finalQuiz.body.data.certificateId, null);
+
+    const completion = await request
+      .post("/api/user/complete-course")
+      .set(auth(learnerToken))
+      .send({ courseId: quizRequiredCourseId });
+    assert.equal(completion.status, 200, JSON.stringify(completion.body));
+    assert.match(completion.body.data.certificateId, /^\d{6}$/);
 
     const dashboard = await request
       .get("/api/user/dashboard")
@@ -535,7 +556,7 @@ describe("Growgar LMS Phase 2", () => {
     assert.ok(dashboardCourse);
     assert.equal(dashboardCourse.progressPercent, 100);
     assert.equal(dashboardCourse.completed, true);
-    assert.equal(dashboardCourse.certificateId, finalQuiz.body.data.certificateId);
+    assert.equal(dashboardCourse.certificateId, completion.body.data.certificateId);
   });
 
   it("lets only enrolled students create, edit and delete one review", async () => {
@@ -563,6 +584,19 @@ describe("Growgar LMS Phase 2", () => {
     assert.equal(listed.status, 200);
     assert.equal(listed.body.data.reviews.length, 1);
     assert.equal(listed.body.data.reviews[0].rating, 4);
+
+    const adminReviews = await request
+      .get("/api/admin/reviews?limit=100")
+      .set(auth(adminToken));
+    assert.equal(adminReviews.status, 200, JSON.stringify(adminReviews.body));
+    const adminReview = adminReviews.body.data.reviews.find(
+      (item) => item.courseId === String(courseId)
+    );
+    assert.ok(adminReview);
+    assert.equal(adminReview.rating, 4);
+    assert.equal(adminReview.courseTitle, "Phase 2 Learning Course");
+    assert.equal(adminReview.educatorName, "Phase2 Instructor");
+    assert.equal(adminReview.userName, "Phase2 Learner");
 
     const removed = await request
       .delete(`/api/user/reviews/${courseId}`)

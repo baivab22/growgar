@@ -2,6 +2,7 @@ import express from "express";
 import {
   addUserRating,
   changePassword,
+  completeCourse,
   enrollCourse,
   getLessonAccess,
   getStudentDashboard,
@@ -72,6 +73,7 @@ userRouter.post(
   updateUserCourseProgress
 );
 userRouter.post("/get-course-progress", protectStudent, getUserCourseProgress);
+userRouter.post("/complete-course", protectStudent, completeCourse);
 userRouter.post("/add-rating", protectStudent, addUserRating);
 userRouter.post("/submit-quiz", protectStudent, submitQuiz);
 userRouter.post("/start-lesson-quiz", protectStudent, startLessonQuiz);

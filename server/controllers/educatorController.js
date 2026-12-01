@@ -14,11 +14,15 @@ import {
   sanitizePrice,
 } from "../utils/pricing.js";
 import {
-  normalizeClassMode,
-  normalizeCourseMode,
   normalizeLiveSessions,
   sanitizeLiveSessions,
 } from "./sessionController.js";
+import {
+  categoryForCourse,
+  courseModeForCategory,
+  normalizeCourseCategory,
+  usesLiveSessions,
+} from "../utils/courseCategories.js";
 import { normalizeCourseMetadata } from "../utils/courseMetadata.js";
 import {
   normalizeQuizQuestions,
@@ -68,6 +72,35 @@ const requireLessonQuizzes = (res, course) => {
     message: "Every lesson needs at least one quiz question before publishing.",
   });
   return true;
+};
+
+// A course has one delivery category. `courseMode` is kept derived so older
+// clients and reports still see online/offline.
+const resolveCategory = (input = {}, existing = null) => {
+  const requested = normalizeCourseCategory(input.classMode, null);
+  if (requested) return requested;
+  if (input.courseMode === "offline") return "offline";
+  return existing ? categoryForCourse(existing) : "recorded";
+};
+
+const applyCategory = (course, category) => {
+  course.classMode = category;
+  course.courseMode = courseModeForCategory(category);
+};
+
+const sessionsForCategory = (sessions, category) => {
+  if (!usesLiveSessions(category)) return [];
+  return (Array.isArray(sessions) ? sessions : []).map((session) => {
+    const plain =
+      typeof session?.toObject === "function" ? session.toObject() : session;
+    if (category === "offline") {
+      return { ...plain, provider: "offline", joinUrl: "" };
+    }
+    if (plain?.provider === "offline") {
+      return { ...plain, provider: "manual" };
+    }
+    return plain;
+  });
 };
 
 // Paid courses are opt-in: an omitted price means a free course. Discounts are
@@ -285,41 +318,23 @@ export const addCourse = async (req, res) => {
     }
     parsedCourseData.courseContent = content.chapters;
 
-    const sessions = normalizeLiveSessions(parsedCourseData.liveSessions);
-    if (!sessions.valid) {
-      return res.status(400).json({
-        success: false,
-        message: sessions.message,
-      });
-    }
-    parsedCourseData.liveSessions = sessions.sessions;
-
-    const courseMode = normalizeCourseMode(parsedCourseData.courseMode);
+    const category = resolveCategory(parsedCourseData);
     const venue = String(parsedCourseData.venue || "").trim();
-    if (courseMode === "offline" && !venue) {
+    if (category === "offline" && !venue) {
       return res.status(400).json({
         success: false,
         message: "Add a venue for offline courses.",
       });
     }
-    if (courseMode === "offline") {
-      const offlineSessions = normalizeLiveSessions(
-        parsedCourseData.liveSessions.map((session) => ({
-          ...session,
-          provider: "offline",
-          joinUrl: "",
-        }))
-      );
-      if (!offlineSessions.valid) {
-        return res.status(400).json({ success: false, message: offlineSessions.message });
-      }
-      parsedCourseData.liveSessions = offlineSessions.sessions;
-    }
+    if (category === "recorded" && venue) parsedCourseData.venue = "";
 
-    parsedCourseData.classMode = normalizeClassMode(
-      parsedCourseData.classMode,
-      sessions.sessions.length ? "hybrid" : "recorded"
+    const sessions = normalizeLiveSessions(
+      sessionsForCategory(parsedCourseData.liveSessions, category)
     );
+    if (!sessions.valid) {
+      return res.status(400).json({ success: false, message: sessions.message });
+    }
+    parsedCourseData.liveSessions = sessions.sessions;
 
     const courseTitle = String(parsedCourseData.courseTitle || "").trim();
     const courseDescription = String(parsedCourseData.courseDescription || "").trim();
@@ -350,9 +365,9 @@ export const addCourse = async (req, res) => {
       quiz: parsedCourseData.quiz,
       quizSettings: normalizeQuizSettings(parsedCourseData.quizSettings),
       liveSessions: parsedCourseData.liveSessions,
-      classMode: parsedCourseData.classMode,
-      courseMode,
-      venue,
+      classMode: category,
+      courseMode: courseModeForCategory(category),
+      venue: category === "offline" ? venue : "",
       courseThumbnail: await storeThumbnail(imageFile),
       educator: userId,
     });
@@ -409,7 +424,6 @@ export const updateCourse = async (req, res) => {
       courseDescription,
       quiz,
       isPublished,
-      courseMode,
       venue,
       classMode,
       liveSessions,
@@ -456,41 +470,34 @@ export const updateCourse = async (req, res) => {
     );
     if (metadata.status === "published" && requireLessonQuizzes(res, course)) return;
     Object.assign(course, metadata);
-    const nextCourseMode = normalizeCourseMode(courseMode, course.courseMode);
+    const nextCategory = resolveCategory(
+      { ...payload, classMode: classMode ?? payload.classMode },
+      course
+    );
     const nextVenue = venue !== undefined ? String(venue).trim() : course.venue || "";
-    if (nextCourseMode === "offline" && !nextVenue) {
+    if (nextCategory === "offline" && !nextVenue) {
       return res.status(400).json({
         success: false,
         message: "Add a venue for offline courses.",
       });
     }
-    course.courseMode = nextCourseMode;
-    course.venue = nextVenue;
-    if (classMode !== undefined) {
-      course.classMode = normalizeClassMode(classMode, course.classMode);
+    applyCategory(course, nextCategory);
+    course.venue = nextCategory === "offline" ? nextVenue : "";
+
+    const sourceSessions =
+      liveSessions !== undefined
+        ? liveSessions
+        : course.liveSessions || [];
+    const normalizedSessions = normalizeLiveSessions(
+      sessionsForCategory(sourceSessions, nextCategory)
+    );
+    if (!normalizedSessions.valid) {
+      return res.status(400).json({
+        success: false,
+        message: normalizedSessions.message,
+      });
     }
-    if (liveSessions !== undefined) {
-      const source = nextCourseMode === "offline"
-        ? liveSessions.map((session) => ({ ...session, provider: "offline", joinUrl: "" }))
-        : liveSessions;
-      const normalizedSessions = normalizeLiveSessions(source);
-      if (!normalizedSessions.valid) {
-        return res.status(400).json({
-          success: false,
-          message: normalizedSessions.message,
-        });
-      }
-      course.liveSessions = normalizedSessions.sessions;
-    } else if (nextCourseMode === "offline" && course.liveSessions?.length) {
-      const offlineSessions = normalizeLiveSessions(
-        course.liveSessions.map((session) => ({
-          ...(typeof session.toObject === "function" ? session.toObject() : session),
-          provider: "offline",
-          joinUrl: "",
-        }))
-      );
-      if (offlineSessions.valid) course.liveSessions = offlineSessions.sessions;
-    }
+    course.liveSessions = normalizedSessions.sessions;
     if (req.file) course.courseThumbnail = await storeThumbnail(req.file);
 
     await course.save();

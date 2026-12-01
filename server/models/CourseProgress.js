@@ -40,6 +40,7 @@ const courseProgressSchema = new mongoose.Schema(
     startedAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
     quizScore: { type: Number, default: 0 },
+    eligibleForCompletion: { type: Boolean, default: false },
     quizPassed: { type: Boolean, default: false },
     quizCompleted: { type: Boolean, default: false },
     quizAttempts: [

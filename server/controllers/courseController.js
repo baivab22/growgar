@@ -8,6 +8,7 @@ import {
   publicCourseFilter,
 } from "../utils/courseMetadata.js";
 import { canManageCourse } from "../utils/access.js";
+import { normalizeCourseCategory } from "../utils/courseCategories.js";
 
 const escapeRegex = (value) =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -56,8 +57,12 @@ export const getAllCourses = async (req, res) => {
     if (instructor) match.educator = String(instructor);
     if (level) match.level = String(level);
     if (tag) match.tags = String(tag);
-    if (classMode) match.classMode = String(classMode);
-    if (courseMode) match.courseMode = String(courseMode);
+    // Delivery category is a single three-way choice. Legacy "live"/"hybrid"
+    // filters are read as online courses; old courseMode filters still work.
+    const classCategory = normalizeCourseCategory(classMode, null);
+    if (classCategory) match.classMode = classCategory;
+    else if (courseMode === "offline") match.classMode = "offline";
+    else if (courseMode === "online") match.classMode = { $in: ["online", "recorded"] };
     if (price === "free") match.isFree = true;
     if (price === "paid") match.isFree = false;
 

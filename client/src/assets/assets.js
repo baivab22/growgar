@@ -225,7 +225,7 @@ export const dummyCourses = [
     isPublished: true,
     discount: 20,
     courseMode: "online",
-    classMode: "hybrid",
+    classMode: "online",
     liveSessions: [
       {
         sessionId: "sample-session-1",

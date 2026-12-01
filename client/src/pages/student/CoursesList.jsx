@@ -22,7 +22,7 @@ import {
   User,
   Video,
 } from "../../components/common/Icons";
-import { CLASS_MODES, COURSE_MODES } from "../../utils/courseHelpers";
+import { CLASS_MODES } from "../../utils/courseHelpers";
 import { assets } from "../../assets/assets";
 
 const PAGE_LIMIT = 12;
@@ -56,7 +56,7 @@ const quickSets = [
     icon: Book,
     patch: { price: "free", level: "beginner" },
   },
-  { id: "live", label: "Live", icon: Video, patch: { classMode: "live" } },
+  { id: "online", label: "Online", icon: Video, patch: { classMode: "online" } },
   { id: "rated", label: "Top rated", icon: Trend, patch: { sort: "rating" } },
 ];
 
@@ -106,7 +106,7 @@ function SelectField({ label, icon, value, onChange, children }) {
 }
 
 function SegmentGroup({ label, icon, options, value, onChange, columns = 2 }) {
-  const columnClass = columns === 3 ? "grid-cols-3" : "grid-cols-2";
+  const columnClass = columns === 4 ? "grid-cols-4" : columns === 3 ? "grid-cols-3" : "grid-cols-2";
 
   return (
     <div>
@@ -189,14 +189,13 @@ function CoursesList() {
     ? searchParams.get("level")
     : "all";
   const tag = searchParams.get("tag") || "";
-  const classMode = CLASS_MODES.some((item) => item.id === searchParams.get("classMode"))
-    ? searchParams.get("classMode")
-    : "all";
-  const courseMode = COURSE_MODES.some(
-    (item) => item.id === searchParams.get("courseMode")
-  )
-    ? searchParams.get("courseMode")
-    : "all";
+  const requestedClassMode = searchParams.get("classMode");
+  const legacyMode = searchParams.get("courseMode");
+  const classMode = CLASS_MODES.some((item) => item.id === requestedClassMode)
+    ? requestedClassMode
+    : legacyMode === "offline"
+      ? "offline"
+      : "all";
   const sort = sortOptions.some((item) => item.id === searchParams.get("sort"))
     ? searchParams.get("sort")
     : "newest";
@@ -247,7 +246,6 @@ function CoursesList() {
     if (level !== "all") params.level = level;
     if (tag) params.tag = tag;
     if (classMode !== "all") params.classMode = classMode;
-    if (courseMode !== "all") params.courseMode = courseMode;
     return params;
   }, [
     page,
@@ -259,7 +257,6 @@ function CoursesList() {
     level,
     tag,
     classMode,
-    courseMode,
   ]);
 
   useEffect(() => {
@@ -363,10 +360,6 @@ function CoursesList() {
       const label = CLASS_MODES.find((item) => item.id === classMode)?.label || classMode;
       chips.push({ key: "classMode", label });
     }
-    if (courseMode !== "all") {
-      const label = COURSE_MODES.find((item) => item.id === courseMode)?.label || courseMode;
-      chips.push({ key: "courseMode", label });
-    }
     if (tag) chips.push({ key: "tag", label: `Tag: ${tag}` });
 
     if (sort !== "newest") {
@@ -382,7 +375,6 @@ function CoursesList() {
     price,
     level,
     classMode,
-    courseMode,
     tag,
     sort,
   ]);
@@ -561,21 +553,12 @@ function CoursesList() {
                         />
 
                         <SegmentGroup
-                          label="Delivery"
+                          label="Course category"
                           icon={Grid}
-                          options={COURSE_MODES}
-                          value={courseMode}
-                          onChange={(value) => updateParam("courseMode", value)}
-                          columns={3}
-                        />
-
-                        <SegmentGroup
-                          label="Format"
-                          icon={Video}
                           options={CLASS_MODES}
                           value={classMode}
                           onChange={(value) => updateParam("classMode", value)}
-                          columns={3}
+                          columns={4}
                         />
 
                         <SelectField

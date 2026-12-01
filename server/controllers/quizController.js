@@ -339,7 +339,7 @@ export const submitLessonQuiz = async (req, res) => {
         attemptId: attempt.attemptId,
         attemptNumber,
         progressPercent: progress?.progressPercent || 0,
-        courseComplete: Boolean(progress?.quizPassed),
+        courseComplete: Boolean(progress?.completed),
         certificateId: progress?.certificateId || null,
         nextLectureId: result.passed ? lessons[index + 1]?.lectureId || null : null,
         remainingAttempts: settings.maxAttempts

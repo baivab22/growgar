@@ -10,10 +10,14 @@ import {
   isGoogleMeetConfigured,
 } from "../services/googleMeetService.js";
 import { canManageCourse } from "../utils/access.js";
+import {
+  categoryForCourse,
+  courseModeForCategory,
+  normalizeCourseCategory,
+  normalizeCourseMode as normalizeCourseModeValue,
+} from "../utils/courseCategories.js";
 
 const newId = () => crypto.randomBytes(8).toString("hex");
-const MODES = ["recorded", "live", "hybrid"];
-const COURSE_MODES = ["online", "offline"];
 const MEETING_PROVIDERS = ["zoom", "google_meet", "offline", "manual"];
 
 const cleanText = (value) => String(value ?? "").trim();
@@ -64,10 +68,10 @@ export const sanitizeLiveSessions = (sessions = [], access = "public") => {
 };
 
 export const normalizeClassMode = (mode, fallback = "recorded") =>
-  MODES.includes(mode) ? mode : fallback;
+  normalizeCourseCategory(mode, fallback);
 
 export const normalizeCourseMode = (mode, fallback = "online") =>
-  COURSE_MODES.includes(mode) ? mode : fallback;
+  normalizeCourseModeValue(mode, fallback);
 
 export const normalizeLiveSessions = (sessions) => {
   const list = Array.isArray(sessions) ? sessions : [];
@@ -199,10 +203,12 @@ export const addLiveSession = async (req, res) => {
     const course = await loadManageableCourse(req, res);
     if (!course) return;
 
+    // Scheduling a session turns a recorded course into an online one; an
+    // offline course keeps its in-person provider.
+    const category = categoryForCourse(course);
     const payload = { ...(req.body || {}) };
-    if (course.courseMode === "offline" && !payload.provider) {
-      payload.provider = "offline";
-    }
+    if (category === "offline") payload.provider = "offline";
+    else if (payload.provider === "offline") payload.provider = "manual";
     const result = normalizeLiveSessions([payload]);
     if (!result.valid) {
       return res.status(400).json({ success: false, message: result.message });
@@ -212,7 +218,8 @@ export const addLiveSession = async (req, res) => {
       ...(course.liveSessions || []),
       result.sessions[0],
     ]).sessions;
-    if (course.classMode === "recorded") course.classMode = "live";
+    if (category !== "offline") course.classMode = "online";
+    course.courseMode = courseModeForCategory(category);
     await course.save();
     return respondCourse(res, course, "Live session added", 201);
   } catch (error) {
