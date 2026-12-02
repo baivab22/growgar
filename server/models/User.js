@@ -8,6 +8,9 @@ const userSchema = new mongoose.Schema(
     imageUrl: { type: String, required: true },
     // Short educator introduction shown on course pages and educator cards.
     bio: { type: String, default: "", trim: true, maxlength: 500 },
+    // Photograph of the instructor's handwritten signature. Certificates for
+    // the courses they teach print this image as the signatory block.
+    signatureUrl: { type: String, default: "", trim: true },
     role: {
       type: String,
       enum: ["student", "educator", "admin"],

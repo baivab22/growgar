@@ -5,6 +5,7 @@ import { generateCertificatePdf } from "../utils/certificatePdf.js";
 import {
   decodeCertificateId,
   ensureDisplayId,
+  instructorSignatureFor,
   maybeIssueCertificate,
   normalizeCertificateId,
 } from "../utils/certificate.js";
@@ -50,6 +51,7 @@ export const verifyCertificate = async (req, res) => {
           learnerName: certificate.learnerName,
           courseTitle: certificate.courseTitle,
           instructorName: certificate.instructorName,
+          instructorSignature: await instructorSignatureFor(certificate),
           completionDate: certificate.completionDate || certificate.issuedAt,
           quizScore: certificate.quizScore,
           progressPercent: certificate.progressPercent,
@@ -129,7 +131,8 @@ export const downloadCertificatePdf = async (req, res) => {
         message: "You can only download your own certificates.",
       });
     }
-    const pdf = await generateCertificatePdf(certificate);
+    const instructorSignature = await instructorSignatureFor(certificate);
+    const pdf = await generateCertificatePdf(certificate, instructorSignature);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

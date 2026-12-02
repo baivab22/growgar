@@ -91,7 +91,28 @@ const resourceUpload = multer({
   fileFilter: resourceOnly,
 });
 
+// Signature photographs are printed on certificates, so they stay small: a
+// 2 MB cap keeps the inline (no-Cloudinary) storage from bloating profile and
+// verification payloads. The size error is reported here so the global
+// handler's generic 4 MB wording does not apply.
+const signatureUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: imageOnly,
+});
+const signatureSingle = signatureUpload.single("signature");
+
 export const uploadEvidence = memoryUpload.single("screenshot");
+export const uploadSignature = (req, res, next) =>
+  signatureSingle(req, res, (error) => {
+    if (error?.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({
+        success: false,
+        message: "The signature photograph must be smaller than 2 MB.",
+      });
+    }
+    return next(error);
+  });
 export const uploadQrImage = memoryUpload.single("qrImage");
 export const uploadProfileImage = memoryUpload.single("image");
 export const uploadResource = resourceUpload.single("resource");

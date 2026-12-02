@@ -168,6 +168,65 @@ const findManageableCourse = async (req, res) => {
   return course;
 };
 
+// Certificates print the instructor's signature photograph, so a course may
+// not go live until that image is on file. Drafts stay editable without one.
+const requireInstructorSignature = async (res, userId) => {
+  const instructor = await User.findById(userId).select("signatureUrl");
+  if (instructor?.signatureUrl) return false;
+  res.status(400).json({
+    success: false,
+    message:
+      "Upload your signature photograph before publishing a course. Certificates for your courses display your signature.",
+  });
+  return true;
+};
+
+const storeSignatureImage = async (imageFile) => {
+  const dataUri = `data:${imageFile.mimetype || "image/jpeg"};base64,${imageFile.buffer.toString(
+    "base64"
+  )}`;
+  if (!isCloudinaryConfigured()) return dataUri;
+  const uploaded = await cloudinary.uploader.upload(dataUri, {
+    folder: "growgar/signatures",
+  });
+  return uploaded.secure_url;
+};
+
+// Signature photograph for course certificates. Only the signed-in educator's
+// own profile is written; the image is an allowed type capped at 2 MB by
+// multer, so it is safe to keep inline when Cloudinary is not configured.
+export const updateEducatorSignature = async (req, res) => {
+  try {
+    if (!ensureDb(res)) return;
+    const { userId } = await req.auth();
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Choose a signature photograph (JPG, PNG, WEBP or GIF up to 2 MB) to upload.",
+      });
+    }
+
+    user.signatureUrl = await storeSignatureImage(req.file);
+    await user.save();
+
+    return res.status(200).json({
+      status: "success",
+      success: true,
+      message:
+        "Signature photograph saved. It now appears on certificates for your courses.",
+      data: { user },
+    });
+  } catch (error) {
+    console.error("Update signature error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 const normalizeResources = (resources, existing = []) => {
   const existingById = new Map(
     (Array.isArray(existing) ? existing : []).map((resource) => [
@@ -383,6 +442,12 @@ export const addCourse = async (req, res) => {
     if (metadata.status === "published" && requireLessonQuizzes(res, { courseContent: parsedCourseData.courseContent })) {
       return;
     }
+    if (
+      metadata.status === "published" &&
+      (await requireInstructorSignature(res, userId))
+    ) {
+      return;
+    }
     const newCourse = await Course.create({
       courseTitle,
       courseDescription,
@@ -433,6 +498,7 @@ export const updateCourse = async (req, res) => {
     if (!ensureDb(res)) return;
     const course = await findManageableCourse(req, res);
     if (!course) return;
+    const { userId } = await req.auth();
 
     let payload = req.body || {};
     if (payload.courseData) {
@@ -497,6 +563,15 @@ export const updateCourse = async (req, res) => {
       course
     );
     if (metadata.status === "published" && requireLessonQuizzes(res, course)) return;
+    // Editing an already-live course stays possible; only the transition to
+    // published requires the signature photograph on file.
+    if (
+      metadata.status === "published" &&
+      !wasPublished &&
+      (await requireInstructorSignature(res, userId))
+    ) {
+      return;
+    }
     Object.assign(course, metadata);
     const nextCategory = resolveCategory(
       { ...payload, classMode: classMode ?? payload.classMode },
@@ -789,6 +864,7 @@ export const updateCoursePublish = async (req, res) => {
     if (!ensureDb(res)) return;
     const course = await findManageableCourse(req, res);
     if (!course) return;
+    const { userId } = await req.auth();
 
     if (typeof req.body?.isPublished !== "boolean") {
       return res.status(400).json({
@@ -798,6 +874,13 @@ export const updateCoursePublish = async (req, res) => {
     }
 
     if (req.body.isPublished && requireLessonQuizzes(res, course)) return;
+    if (
+      req.body.isPublished &&
+      !course.isPublished &&
+      (await requireInstructorSignature(res, userId))
+    ) {
+      return;
+    }
     course.isPublished = req.body.isPublished;
     await course.save();
 

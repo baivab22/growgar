@@ -15,6 +15,7 @@ import {
   updateChapter,
   updateCourse,
   updateCoursePublish,
+  updateEducatorSignature,
   updateLecture,
 } from "../controllers/educatorController.js";
 import {
@@ -25,8 +26,7 @@ import {
   deleteLiveSession,
   updateLiveSession,
 } from "../controllers/sessionController.js";
-import { uploadResource } from "../configs/multer.js";
-import upload from "../configs/multer.js";
+import upload, { uploadResource, uploadSignature } from "../configs/multer.js";
 import { requireAuth, protectEducator } from "../middlewares/authMiddleware.js";
 import { getQuizPerformance } from "../controllers/quizController.js";
 import {
@@ -47,6 +47,14 @@ const educatorRouter = express.Router();
 educatorRouter.use(requireAuth);
 
 // Role changes are admin-only and live under /api/admin/users/:id/role.
+
+// Signature photograph printed on certificates for the educator's courses.
+educatorRouter.put(
+  "/signature",
+  protectEducator,
+  uploadSignature,
+  updateEducatorSignature
+);
 
 // Meeting creation stays on the server so credentials are never exposed.
 educatorRouter.post("/zoom/meetings", protectEducator, createZoomMeetingHandler);

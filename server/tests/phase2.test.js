@@ -102,6 +102,17 @@ describe("Growgar LMS Phase 2", () => {
     studentToken = await signup("Phase2 Learner", "phase2-student@tests.local", "student");
     outsiderToken = await signup("Phase2 Outsider", "phase2-outsider@tests.local", "student");
 
+    // Publishing a course requires the instructor's signature photograph; it
+    // is also printed on every certificate issued for their courses.
+    const signature = await request
+      .put("/api/educator/signature")
+      .set(auth(educatorToken))
+      .attach("signature", pngBuffer, {
+        filename: "signature.png",
+        contentType: "image/png",
+      });
+    assert.equal(signature.status, 200, signature.body.message);
+
     lectureOne = "p2-lesson-1";
     lectureTwo = "p2-lesson-2";
     courseId = await createCourse(
@@ -714,6 +725,12 @@ describe("Growgar LMS Phase 2", () => {
     assert.equal(verification.status, 200);
     assert.equal(verification.body.data.valid, true);
     assert.equal(verification.body.data.certificate.instructorName, "Phase2 Instructor");
+    // The instructor's signature photograph travels with the certificate so
+    // the verification sheet can print it.
+    assert.match(
+      verification.body.data.certificate.instructorSignature,
+      /^data:image\/png;base64,/
+    );
     assert.ok(verification.body.data.certificate.completionDate);
   });
 });

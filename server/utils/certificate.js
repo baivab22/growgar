@@ -135,6 +135,24 @@ const createCertificateRecord = async (data, attempts = 10) => {
   throw new Error("Could not allocate a unique certificate ID. Please try again.");
 };
 
+// The instructor's signature photograph is read live from their profile so a
+// newly uploaded image also shows up on certificates issued earlier. An
+// instructor without a signature simply yields an empty string.
+export const instructorSignatureFor = async (certificate) => {
+  try {
+    const course = await Course.findById(certificate?.courseId).select(
+      "educator"
+    );
+    if (!course?.educator) return "";
+    const instructor = await User.findById(course.educator).select(
+      "signatureUrl"
+    );
+    return instructor?.signatureUrl || "";
+  } catch {
+    return "";
+  }
+};
+
 // A certificate is earned only after the learner explicitly completes the
 // course and every lesson has been watched and its quiz passed. The per-lesson
 // records are the source of truth; legacy fields stay in sync for reports and

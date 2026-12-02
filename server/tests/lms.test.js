@@ -124,6 +124,16 @@ describe("Growgar LMS API", () => {
     studentToken = await signup("Test Student", "student@tests.growgar.local", "student");
     otherStudentToken = await signup("Other Student", "other@tests.growgar.local", "student");
 
+    // Publishing requires the instructor's signature photograph on file.
+    const signature = await request
+      .put("/api/educator/signature")
+      .set(auth(educatorToken))
+      .attach("signature", pngBuffer, {
+        filename: "signature.png",
+        contentType: "image/png",
+      });
+    assert.equal(signature.status, 200, signature.body.message);
+
     const profile = await request.get("/api/user/profile").set(auth(adminToken));
     assert.equal(profile.body.data.user.role, "admin");
 
@@ -156,6 +166,66 @@ describe("Growgar LMS API", () => {
       .set(auth(studentToken))
       .send({ role: "educator" });
     assert.equal(selfPromotion.status, 404, "role changes are admin-only");
+  });
+
+  it("requires an instructor signature photograph before publishing", async () => {
+    const unsigned = await signup(
+      "Unsigned Instructor",
+      "unsigned-instructor@tests.growgar.local",
+      "educator"
+    );
+
+    const courseData = {
+      courseTitle: "Signature Gate Course",
+      courseDescription: "<p>A test course.</p>",
+      coursePrice: 0,
+      discount: 0,
+      classMode: "recorded",
+      quizSettings: { passScore: 70 },
+      courseContent: [
+        {
+          chapterId: "chapter-1",
+          chapterOrder: 1,
+          chapterTitle: "Chapter 1",
+          chapterContent: [makeLecture("lecture-1", "Lesson 1")],
+        },
+      ],
+      liveSessions: [],
+    };
+    const attachCourse = (token) =>
+      request
+        .post("/api/educator/add-course")
+        .set(auth(token))
+        .field("courseData", JSON.stringify(courseData))
+        .attach("image", pngBuffer, {
+          filename: "thumbnail.png",
+          contentType: "image/png",
+        });
+
+    // No signature on file: the course must not go live.
+    const blocked = await attachCourse(unsigned);
+    assert.equal(blocked.status, 400, JSON.stringify(blocked.body));
+    assert.match(blocked.body.message, /signature/i);
+
+    const uploaded = await request
+      .put("/api/educator/signature")
+      .set(auth(unsigned))
+      .attach("signature", pngBuffer, {
+        filename: "signature.png",
+        contentType: "image/png",
+      });
+    assert.equal(uploaded.status, 200, uploaded.body.message);
+    assert.match(uploaded.body.data.user.signatureUrl, /^data:image\/png;base64,/);
+
+    // With the signature on file the same course publishes normally.
+    const created = await attachCourse(unsigned);
+    assert.equal(created.status, 201, created.body.message);
+
+    // Remove the proof course so later course-list assertions stay stable.
+    const removed = await request
+      .delete(`/api/educator/courses/${created.body.data._id}`)
+      .set(auth(unsigned));
+    assert.equal(removed.status, 200, removed.body.message);
   });
 
   it("lets educators create free and paid courses, but not students", async () => {
