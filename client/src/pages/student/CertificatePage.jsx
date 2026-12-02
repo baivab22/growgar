@@ -169,6 +169,26 @@ function CertificateSheet({ certificate }) {
             </p>
           </div>
 
+          <div className="flex min-w-0 flex-col items-center text-center sm:flex-1">
+            {certificate.instructorSignature && (
+              <img
+                src={certificate.instructorSignature}
+                alt={`${certificate.instructorName || "Instructor"} signature`}
+                className="h-12 w-auto max-w-[200px] object-contain"
+              />
+            )}
+            <p
+              aria-hidden="true"
+              className="mt-1 h-px w-32 bg-[color:var(--cert-ink-40)] sm:w-40"
+            />
+            <p className="mt-1.5 max-w-full truncate text-sm font-semibold">
+              {certificate.instructorName || "Growgar Instructor"}
+            </p>
+            <p className="mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--cert-muted)]">
+              Course instructor
+            </p>
+          </div>
+
           <div
             aria-hidden="true"
             className="hidden h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2 border-[color:var(--cert-accent-bright)] bg-[color:var(--cert-highlight-40)] text-center sm:flex"

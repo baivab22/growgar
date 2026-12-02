@@ -17,9 +17,12 @@ import axios from "axios";
 
 function Dashboard() {
   const { backendUrl } = useAppConfig();
-  const { isEducator, getToken, user } = useAuth();
+  const { isEducator, getToken, user, userData } = useAuth();
   const [dashboardData, setDashboardData] = useState(null);
   const [error, setError] = useState(null);
+  // `userData` is refreshed from the server on mount, so it carries the
+  // signature photograph even when the cached session predates the upload.
+  const signatureUrl = userData?.signatureUrl || user?.signatureUrl || "";
 
   const fetchDashboardData = useCallback(async () => {
     setError(null);
@@ -81,6 +84,24 @@ function Dashboard() {
           <Plus className="h-4 w-4" /> Create course
         </Link>
       </header>
+
+      {isEducator && !signatureUrl && (
+        <div
+          role="status"
+          className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-accent bg-ember-50 p-4"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Signature photograph required</p>
+            <p className="mt-1 text-sm text-slate-600">
+              Upload your signature before publishing a course. It is printed
+              on the certificates issued for your courses.
+            </p>
+          </div>
+          <Link to="/profile" className="ui-btn ui-btn-primary shrink-0">
+            Upload signature <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
 
       {error ? (
         <div className="mt-6">

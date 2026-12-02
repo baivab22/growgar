@@ -237,6 +237,31 @@ export const AuthProvider = ({ children }) => {
     [backendUrl, authHeaders]
   );
 
+  // Signature photograph shown on certificates for the educator's courses.
+  const uploadSignature = useCallback(
+    async (image) => {
+      const payload = new FormData();
+      payload.append("signature", image);
+
+      const data = await request(`${backendUrl}/api/educator/signature`, {
+        method: "put",
+        data: payload,
+        headers: authHeaders(),
+      });
+
+      const updated = data?.data?.user;
+      if (updated) {
+        if (session) {
+          persist({ ...session, user: { ...session.user, ...updated } });
+        } else {
+          setUserData(updated);
+        }
+      }
+      return data;
+    },
+    [backendUrl, authHeaders, session, persist]
+  );
+
   const fetchUserData = useCallback(async () => {
     const token = safeToken();
     if (!token) {
@@ -265,7 +290,7 @@ export const AuthProvider = ({ children }) => {
         // session in sync so menus and route guards cannot use stale access.
         const nextUser = { ...session.user };
         let changed = false;
-        ["name", "imageUrl", "bio", "role"].forEach((key) => {
+        ["name", "imageUrl", "bio", "role", "signatureUrl"].forEach((key) => {
           if (serverUser?.[key] !== undefined && serverUser[key] !== nextUser[key]) {
             nextUser[key] = serverUser[key];
             changed = true;
@@ -312,6 +337,7 @@ export const AuthProvider = ({ children }) => {
     forgotPassword,
     resetPassword,
     updateProfile,
+    uploadSignature,
     changePassword,
     loading,
     refetchUserData: fetchUserData,
